@@ -292,7 +292,7 @@ function qNum(){return H.quiz.slides.slice(0,H.idx+1).filter(s=>s.type!=='slide'
 function sendState(pl){
   switch(H.phase){
     case 'lobby':send(pl,{t:'lobby'});break;
-    case 'intro':send(pl,{t:'ready',num:qNum(),n:H.qTotal,type:curS().type});break;
+    case 'intro':send(pl,{t:'ready',num:qNum(),n:H.qTotal,type:curS().type,q:curS().q});break;
     case 'question':send(pl,H.answers[pl.pid]?{t:'got'}:qMsg());break;
     case 'reveal':case 'board':send(pl,pl.last&&pl.last.idx===H.idx?pl.last:{t:'wait'});break;
     case 'slide':send(pl,{t:'slide'});break;
@@ -317,7 +317,7 @@ function goSlide(i){
   if(s.type==='quiz'||s.type==='poll'){const idx=s.answers.map((_,k)=>k);H.disp=H.quiz.settings.randomize?shuffle(idx):idx}
   if(s.type==='tf')H.disp=[0,1];
   if(s.type==='puzzle'){const idx=s.items.map((_,k)=>k);let sh=shuffle(idx);for(let n=0;n<10&&sh.every((x,k)=>x===k);n++)sh=shuffle(idx);H.items=sh}
-  H.phase='intro';broadcast({t:'ready',num:qNum(),n:H.qTotal,type:s.type});render();
+  H.phase='intro';broadcast({t:'ready',num:qNum(),n:H.qTotal,type:s.type,q:s.q});render();
   H.timers.push(setTimeout(openQuestion,4000));
 }
 function openQuestion(){
@@ -489,7 +489,7 @@ function renderPlayer(){
       <button class="btn warn big w100" data-act="pJoin" data-enter>כניסה למשחק!</button>${P.err?`<p style="color:#d63031;font-weight:700">${esc(P.err)}</p>`:''}</div></div>`;break;
     case 'connecting':b=`<div class="center"><div class="spin"></div><h2>מתחבר למשחק ${esc(P.code)}…</h2></div>`;break;
     case 'lobby':b=`<div class="center">${avatarHtml(P.av,'xl')}<h1>${esc(P.name)}</h1><h2>אתם בפנים! 🎉</h2><p>רואים את השם שלכם על המסך?<br>מחכים שהמנחה יתחיל…</p></div>`;break;
-    case 'ready':b=`<div class="center"><h2>שאלה ${P.ready.num} מתוך ${P.ready.n}</h2><div style="font-size:4rem">${TYPES[P.ready.type]?TYPES[P.ready.type].icon:'❓'}</div><h1>התכוננו…</h1><div class="spin"></div></div>`;break;
+    case 'ready':b=`<div class="center"><h2>שאלה ${P.ready.num} מתוך ${P.ready.n}</h2><div class="pqbig">${esc(P.ready.q||'')}</div><div style="font-size:2.4rem">${TYPES[P.ready.type]?TYPES[P.ready.type].icon:'❓'}</div><h2>התכוננו…</h2><div class="spin"></div></div>`;break;
     case 'q':b=playerQ(q);break;
     case 'got':b=`<div class="center"><div class="spin"></div><h1>התשובה נקלטה!</h1><p>מחכים לשאר השחקנים…</p></div>`;break;
     case 'res':{const r=P.res;
@@ -519,7 +519,7 @@ function playerQ(q){
     <div class="sends" style="width:100%;margin:0"><span>${q.min}</span><span>${q.max}</span></div>
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
-  if(q.type==='type'||q.type==='cloud'||q.type==='zoom')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':q.type==='zoom'?'מה רואים בתמונה?':'התשובה שלכם'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
+  if(q.type==='type'||q.type==='cloud'||q.type==='zoom')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
   if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
   return h;
 }
