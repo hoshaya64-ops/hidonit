@@ -1,0 +1,546 @@
+'use strict';
+/* ============ basics ============ */
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const PREFIX='hidonit-v1-';
+const LS='hidonit.quizzes.v1';
+const SHAPES=['★','♥','☾','⚡','✿','☀'];
+const TYPES={
+  quiz:{name:'שאלה אמריקאית',icon:'🔘'},
+  tf:{name:'נכון / לא נכון',icon:'✔️'},
+  slider:{name:'הערכה מספרית',icon:'🎚️'},
+  type:{name:'הקלדת תשובה',icon:'⌨️'},
+  puzzle:{name:'סידור לפי הסדר',icon:'🧩'},
+  poll:{name:'סקר',icon:'📊'},
+  cloud:{name:'ענן מילים',icon:'☁️'},
+  slide:{name:'שקופית מידע',icon:'🖼️'}
+};
+const SCORED=['quiz','tf','slider','type','puzzle'];
+const AV_BG=['#ff5c7a','#00a896','#f0a500','#7b61ff','#2d9cdb','#ff7d36','#27ae60','#e84393','#34495e'];
+const AV_FACE=['😀','😎','🤓','🥳','😺','🐶','🦊','🐼','🐸','🦄','🐵','👽','🤖','🐯','🐙','🦁'];
+const AV_HAT=['','🎩','👑','🎓','🧢','🎀','⛑️','🌸'];
+function avatarHtml(av,size){av=av||{};const bg=AV_BG[av.bg|0]||AV_BG[0],f=AV_FACE[av.f|0]||AV_FACE[0],h=AV_HAT[av.h|0]||'';
+  return `<span class="av ${size||''}" style="background:${bg}"><span class="avf">${f}</span>${h?`<span class="avh">${h}</span>`:''}</span>`}
+function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),ms)}
+function safeImg(s){return typeof s==='string'&&/^data:image\/(png|jpe?g|gif|webp);base64,/.test(s)?s:''}
+function norm(s){return String(s||'').toLowerCase().replace(/[\u0591-\u05C7]/g,'').replace(/["'׳״`]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+let AC=null;
+function beep(f=600,d=.12,type='sine',v=.15){if(window.H&&H.mute)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={join:()=>beep(880,.09,'triangle'),tick:()=>beep(1100,.05,'square',.04),gong:()=>{beep(330,.5,'triangle',.25);beep(495,.5,'sine',.12)},fanfare:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.25,'triangle',.18),i*140))};
+
+/* ============ storage ============ */
+function loadQuizzes(){try{const v=JSON.parse(localStorage.getItem(LS));return Array.isArray(v)?v:null}catch(e){return null}}
+function saveQuizzes(){try{localStorage.setItem(LS,JSON.stringify(quizzes));return true}catch(e){toast('השמירה נכשלה – כנראה שהתמונות גדולות מדי. נסו למחוק תמונה או לייצא לקובץ.',5000);return false}}
+let saveT=null;function persist(){clearTimeout(saveT);saveT=setTimeout(saveQuizzes,300)}
+
+function newSlide(type){
+  const s={id:uid(),type,q:'',img:'',time:20,points:1000};
+  if(type==='quiz')s.answers=[{t:'',c:true},{t:'',c:false},{t:'',c:false},{t:'',c:false}];
+  if(type==='tf'){s.correct=true;s.time=10}
+  if(type==='slider')Object.assign(s,{min:0,max:100,step:1,correct:50,full:0,zero:25,unit:'',time:30});
+  if(type==='type'){s.accepted=[''];s.time=30}
+  if(type==='puzzle'){s.items=['','','',''];s.time=30}
+  if(type==='poll'){s.answers=[{t:''},{t:''},{t:''}];s.points=0}
+  if(type==='cloud'){s.points=0;s.time=30}
+  if(type==='slide'){s.points=0;s.time=0;s.body=''}
+  return s;
+}
+function convertSlide(s,type){const n=newSlide(type);n.id=s.id;n.q=s.q;n.img=s.img;
+  if(s.answers&&n.answers)n.answers=s.answers.map((a,i)=>type==='quiz'?{t:a.t,c:a.c??i===0}:{t:a.t});
+  return n}
+function sampleQuiz(){
+  const S=(t,o)=>Object.assign(newSlide(t),o);
+  return {id:uid(),title:'חידון לדוגמה',desc:'הדגמה של כל סוגי השקופיות',settings:{randomize:false,showText:true,streak:false},slides:[
+    S('slide',{q:'ברוכים הבאים לחידון! 🎉',body:'היכנסו מהטלפון עם הקוד שעל המסך, בחרו כינוי ודמות – ונתחיל.'}),
+    S('quiz',{q:'מהי עיר הבירה של אוסטרליה?',answers:[{t:'סידני',c:false},{t:'קנברה',c:true},{t:'מלבורן',c:false},{t:'פרת׳',c:false}]}),
+    S('tf',{q:'השמש היא כוכב',correct:true}),
+    S('slider',{q:'מה גובהו של מגדל אייפל (במטרים, כולל האנטנות)?',min:100,max:500,step:1,correct:330,full:10,zero:120,unit:'מ׳'}),
+    S('type',{q:'באיזו שנה לועזית קמה מדינת ישראל?',accepted:['1948']}),
+    S('puzzle',{q:'סדרו מהקטן לגדול',items:['הירח','כדור הארץ','צדק','השמש']}),
+    S('poll',{q:'איזה סוג שאלה הכי אהבתם?',answers:[{t:'אמריקאית'},{t:'הערכה מספרית'},{t:'סידור'},{t:'הקלדה'}]}),
+    S('cloud',{q:'מילה אחת שמתארת את החידון'})
+  ]};
+}
+let quizzes=loadQuizzes();if(!quizzes){quizzes=[sampleQuiz()];saveQuizzes()}
+
+/* ============ routing / events ============ */
+let view='home',curIdx=-1,sel=0,addOpen=false,settingsOpen=false;
+window.H=null;let P=null;
+const A={},I={},C={};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f){e.preventDefault();f(el.dataset.arg,el,e)}});
+document.addEventListener('input',e=>{const el=e.target.closest('[data-in]');if(el&&I[el.dataset.in])I[el.dataset.in](el,e)});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-ch]');if(el&&C[el.dataset.ch])C[el.dataset.ch](el,e)});
+document.addEventListener('keydown',e=>{
+  if(view==='host'&&(e.key===' '||e.key==='Enter')&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();hostNext()}
+  if(view==='player'&&e.key==='Enter'){const b=document.querySelector('[data-enter]');if(b){e.preventDefault();b.click()}}
+});
+function render(){({home:renderHome,edit:renderEditor,host:renderHost,player:renderPlayer})[view]()}
+
+/* ============ home ============ */
+function renderHome(){
+  app.innerHTML=`<div class="home">
+  <header class="brand"><div class="logo">חידונית<span>✦</span></div><button class="btn ghost" data-act="goJoin">הצטרפות למשחק כשחקן</button></header>
+  <div class="home-actions"><button class="btn warn big" data-act="newQuiz">+ חידון חדש</button>
+  <label class="btn light">ייבוא מקובץ<input type="file" accept=".json,application/json" hidden data-ch="importQuiz"></label></div>
+  <div class="qlist">${quizzes.length?quizzes.map((q,i)=>{const img=(q.slides.find(s=>safeImg(s.img))||{}).img;return `<div class="qcard">
+    <div class="qcover">${img?`<img src="${esc(safeImg(img))}" alt="">`:'✦'}</div>
+    <div class="qinfo"><h3>${esc(q.title||'ללא שם')}</h3><p>${q.slides.length} שקופיות${q.desc?' · '+esc(q.desc):''}</p></div>
+    <div class="qbtns"><button class="btn primary" data-act="host" data-arg="${i}">▶ הפעלה</button><button class="btn light" data-act="edit" data-arg="${i}" style="background:#efeaff">✏️ עריכה</button>
+    <button class="btn icon" data-act="dupQuiz" data-arg="${i}" title="שכפול">⧉</button><button class="btn icon" data-act="exportQuiz" data-arg="${i}" title="ייצוא לקובץ">⬇</button><button class="btn icon danger" data-act="delQuiz" data-arg="${i}" title="מחיקה">🗑</button></div></div>`}).join(''):'<p>אין עדיין חידונים. צרו אחד חדש!</p>'}</div>
+  <p class="note">החידונים נשמרים בדפדפן הזה במחשב הזה. לגיבוי או להעברה למחשב אחר – ייצוא לקובץ (⬇) ואז ייבוא.</p></div>`;
+}
+A.newQuiz=()=>{quizzes.unshift({id:uid(),title:'',desc:'',settings:{randomize:false,showText:true,streak:false},slides:[newSlide('quiz')]});saveQuizzes();openEditor(0)};
+A.edit=i=>openEditor(+i);
+A.dupQuiz=i=>{const q=clone(quizzes[+i]);q.id=uid();q.title=(q.title||'ללא שם')+' (עותק)';quizzes.splice(+i+1,0,q);saveQuizzes();render()};
+A.delQuiz=i=>{if(confirm('למחוק את החידון "'+(quizzes[+i].title||'ללא שם')+'"? אי אפשר לבטל.')){quizzes.splice(+i,1);saveQuizzes();render()}};
+A.exportQuiz=i=>{const q=quizzes[+i];const b=new Blob([JSON.stringify(q,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=((q.title||'quiz').replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'quiz')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+C.importQuiz=el=>{const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const q=JSON.parse(r.result);if(!q||!Array.isArray(q.slides))throw 0;q.slides=q.slides.filter(s=>s&&TYPES[s.type]).map(s=>Object.assign(newSlide(s.type),s,{id:uid()}));q.id=uid();q.settings=Object.assign({randomize:false,showText:true,streak:false},q.settings||{});quizzes.unshift(q);saveQuizzes();render();toast('החידון יובא')}catch(e){toast('הקובץ אינו חידון תקין')}};r.readAsText(f)};
+A.host=i=>startHost(+i);
+A.goJoin=()=>{startPlayer('')};
+
+/* ============ editor ============ */
+function openEditor(i){curIdx=i;sel=0;addOpen=false;settingsOpen=false;view='edit';render();window.scrollTo(0,0)}
+function cq(){return quizzes[curIdx]}
+function cs(){return cq().slides[sel]}
+function renderEditor(){
+  const q=cq(),s=cs();
+  app.innerHTML=`<div class="editor">
+  <div class="ebar"><button class="btn ghost" data-act="backHome">→ חזרה</button>
+   <input class="etitle" data-in="title" value="${esc(q.title)}" placeholder="שם החידון">
+   <button class="btn ghost" data-act="openSettings">⚙ הגדרות</button>
+   <button class="btn primary" data-act="hostCur">▶ הפעלה</button></div>
+  <div class="ebody">
+   <aside class="slist">${q.slides.map((x,i)=>`<div class="sthumb ${i===sel?'on':''}" data-act="sel" data-arg="${i}"><span class="snum">${i+1}</span><span class="sicon">${TYPES[x.type].icon}</span><span class="stxt">${esc(x.q||TYPES[x.type].name)}</span></div>`).join('')}
+    <div class="addwrap"><button class="btn warn w100" data-act="toggleAdd">+ הוספת שקופית</button>${addOpen?`<div class="addmenu">${Object.entries(TYPES).map(([k,t])=>`<button data-act="add" data-arg="${k}">${t.icon} ${t.name}</button>`).join('')}</div>`:''}</div>
+   </aside>
+   <main class="ecanvas">${s?slideEditor(s):'<p class="hint">אין שקופיות. הוסיפו אחת.</p>'}</main>
+   <aside class="eprops">${s?propsEditor(s):''}</aside>
+  </div>${settingsOpen?settingsModal(q):''}</div>`;
+}
+function tileEd(a,i,s){const canX=s.answers.length>2;return `<div class="atile c${i}"><span class="shape">${SHAPES[i]}</span><input data-in="ans" data-i="${i}" value="${esc(a.t)}" placeholder="תשובה ${i+1}${i>=2&&s.type==='quiz'?' (רשות)':''}" maxlength="75">
+ ${s.type==='quiz'?`<button class="chk ${a.c?'on':''}" data-act="toggleCorrect" data-arg="${i}" title="תשובה נכונה">✓</button>`:''}${canX?`<button class="xbtn" data-act="delAns" data-arg="${i}" title="הסרה">✕</button>`:''}</div>`}
+function slideEditor(s){
+  let h=`<textarea class="qinput" rows="2" data-in="q" placeholder="${s.type==='slide'?'כותרת השקופית':'כתבו כאן את השאלה'}" maxlength="160">${esc(s.q)}</textarea>`;
+  const img=safeImg(s.img);
+  h+=`<label class="imgbox">${img?`<img src="${esc(img)}" alt=""><button class="btn icon rm" data-act="rmImg">✕ הסרה</button>`:'🖼️ לחצו להוספת תמונה'}<input type="file" accept="image/*" hidden data-ch="img"></label>`;
+  switch(s.type){
+    case 'quiz':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד תשובה</button></p>`:''}<p class="hint">סמנו ✓ ליד התשובה הנכונה. אפשר לסמן כמה – ואז השחקנים יוכלו לבחור כמה תשובות.</p>`;break;
+    case 'poll':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד אפשרות</button></p>`:''}<p class="hint">סקר – אין תשובה נכונה ואין נקודות. בסוף יוצגו התוצאות.</p>`;break;
+    case 'tf':h+=`<div class="tfbox"><div class="atile c1 ${s.correct?'on':''}" data-act="setTF" data-arg="1"><span class="shape">${SHAPES[1]}</span> נכון</div><div class="atile c0 ${!s.correct?'on':''}" data-act="setTF" data-arg="0"><span class="shape">${SHAPES[0]}</span> לא נכון</div></div><p class="hint">לחצו על התשובה הנכונה.</p>`;break;
+    case 'slider':{const R=(s.max-s.min)||1,pc=v=>Math.max(0,Math.min(100,(v-s.min)/R*100));
+      h+=`<div class="sprev"><b>השחקנים יזיזו מחוון ויבחרו מספר</b><div class="sbar"><div class="zone" style="left:${pc(s.correct-s.zero)}%;width:${pc(s.correct+s.zero)-pc(s.correct-s.zero)}%"></div><div class="mark" style="left:${pc(s.correct)}%"></div></div><div class="ends"><span>${esc(s.min)}</span><span>התשובה: <b>${esc(s.correct)} ${esc(s.unit)}</b></span><span>${esc(s.max)}</span></div>
+      <p class="hint">ניקוד מלא עד ±${esc(s.full)} מהתשובה; הניקוד יורד ככל שמתרחקים, ומעל ±${esc(s.zero)} – אפס. (הגדרות בצד)</p></div>`;break}
+    case 'type':h+=`<div class="listed">${s.accepted.map((a,i)=>`<div class="li"><span class="num">✓</span><input data-in="acc" data-i="${i}" value="${esc(a)}" placeholder="תשובה מתקבלת" maxlength="30">${s.accepted.length>1?`<button class="xbtn" style="color:#999" data-act="delAcc" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
+      ${s.accepted.length<6?`<p class="hint"><button class="btn light" data-act="addAcc">+ עוד נוסח מתקבל</button></p>`:''}<p class="hint">השחקנים יקלידו תשובה. ההשוואה מתעלמת מרווחים, ניקוד, גרשיים ואותיות גדולות/קטנות.</p>`;break;
+    case 'puzzle':h+=`<div class="listed">${s.items.map((a,i)=>`<div class="li"><span class="num">${i+1}</span><input data-in="item" data-i="${i}" value="${esc(a)}" placeholder="פריט ${i+1}" maxlength="40">${s.items.length>2?`<button class="xbtn" style="color:#999" data-act="delItem" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
+      ${s.items.length<6?`<p class="hint"><button class="btn light" data-act="addItem">+ עוד פריט</button></p>`:''}<p class="hint">כתבו את הפריטים <b>בסדר הנכון</b>. השחקנים יקבלו אותם מעורבבים ויצטרכו לסדר.</p>`;break;
+    case 'cloud':h+=`<p class="hint">השחקנים יקלידו מילה או ביטוי קצר, והתשובות יוצגו כענן מילים – מה שחוזר יותר מופיע גדול יותר. אין נקודות.</p>`;break;
+    case 'slide':h+=`<textarea class="bodyin" data-in="body" placeholder="טקסט השקופית (רשות)">${esc(s.body)}</textarea><p class="hint">שקופית מידע – מוצגת על המסך, בלי תשובות.</p>`;break;
+  }
+  return h;
+}
+function propsEditor(s){
+  const times=[5,10,20,30,45,60,90,120,240];
+  let h=`<label>סוג השקופית</label><select data-ch="type">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}" ${k===s.type?'selected':''}>${t.icon} ${t.name}</option>`).join('')}</select>`;
+  if(s.type!=='slide')h+=`<label>זמן לתשובה</label><select data-ch="time">${times.map(t=>`<option value="${t}" ${t==s.time?'selected':''}>${t<60?t+' שניות':(t/60)+' דק׳'}</option>`).join('')}</select>`;
+  if(SCORED.includes(s.type))h+=`<label>נקודות</label><select data-ch="points"><option value="1000" ${s.points==1000?'selected':''}>רגיל (עד 1000)</option><option value="2000" ${s.points==2000?'selected':''}>כפול (עד 2000)</option><option value="0" ${s.points==0?'selected':''}>ללא נקודות</option></select>`;
+  if(s.type==='slider')h+=`<div class="row2"><div><label>מינימום</label><input type="number" data-ch="num" data-k="min" value="${esc(s.min)}"></div><div><label>מקסימום</label><input type="number" data-ch="num" data-k="max" value="${esc(s.max)}"></div></div>
+   <div class="row2"><div><label>התשובה הנכונה</label><input type="number" data-ch="num" data-k="correct" value="${esc(s.correct)}"></div><div><label>קפיצה</label><input type="number" data-ch="num" data-k="step" value="${esc(s.step)}" min="0"></div></div>
+   <div class="row2"><div><label>ניקוד מלא עד ±</label><input type="number" data-ch="num" data-k="full" value="${esc(s.full)}" min="0"></div><div><label>אפס נקודות מעל ±</label><input type="number" data-ch="num" data-k="zero" value="${esc(s.zero)}" min="0"></div></div>
+   <label>יחידה (רשות)</label><input data-ch="unit" value="${esc(s.unit)}" maxlength="10" placeholder="למשל: ק״מ, שנים">`;
+  h+=`<div class="propbtns"><button class="btn" data-act="moveS" data-arg="-1">▲ למעלה</button><button class="btn" data-act="moveS" data-arg="1">▼ למטה</button><button class="btn" data-act="dupS">⧉ שכפול</button><button class="btn danger" data-act="delS">🗑 מחיקה</button></div>`;
+  return h;
+}
+function settingsModal(q){const st=q.settings;return `<div class="modalbg" data-act="closeSettings"><div class="modal" onclick="event.stopPropagation()">
+  <h2>הגדרות החידון</h2>
+  <label>תיאור (רשות)</label><textarea rows="2" data-in="desc">${esc(q.desc)}</textarea>
+  <label class="cb"><input type="checkbox" data-ch="set" data-k="showText" ${st.showText?'checked':''}> להציג את נוסח התשובות גם בטלפונים</label>
+  <label class="cb"><input type="checkbox" data-ch="set" data-k="randomize" ${st.randomize?'checked':''}> לערבב את סדר התשובות בכל שאלה</label>
+  <label class="cb"><input type="checkbox" data-ch="set" data-k="streak" ${st.streak?'checked':''}> בונוס רצף: +100 על כל תשובה נכונה ברצף (מהשנייה ואילך)</label>
+  <p class="hint" style="text-align:right">הניקוד: תשובה נכונה מקבלת בין 50% ל-100% מהנקודות – ככל שעונים מהר יותר, מקבלים יותר.</p>
+  <button class="btn primary w100" data-act="closeSettings">סגירה</button></div></div>`}
+A.backHome=()=>{saveQuizzes();view='home';render()};
+A.hostCur=()=>{saveQuizzes();startHost(curIdx)};
+A.sel=i=>{sel=+i;addOpen=false;renderEditor()};
+A.toggleAdd=()=>{addOpen=!addOpen;renderEditor()};
+A.add=t=>{cq().slides.splice(sel+1,0,newSlide(t));sel=cq().slides.length===1?0:sel+1;addOpen=false;persist();renderEditor()};
+A.openSettings=()=>{settingsOpen=true;renderEditor()};
+A.closeSettings=()=>{settingsOpen=false;persist();renderEditor()};
+I.title=el=>{cq().title=el.value;persist()};
+I.desc=el=>{cq().desc=el.value;persist()};
+I.q=el=>{cs().q=el.value;const t=document.querySelector('.sthumb.on .stxt');if(t)t.textContent=el.value||TYPES[cs().type].name;persist()};
+I.body=el=>{cs().body=el.value;persist()};
+I.ans=el=>{cs().answers[+el.dataset.i].t=el.value;persist()};
+I.acc=el=>{cs().accepted[+el.dataset.i]=el.value;persist()};
+I.item=el=>{cs().items[+el.dataset.i]=el.value;persist()};
+A.toggleCorrect=i=>{const a=cs().answers[+i];a.c=!a.c;persist();renderEditor()};
+A.addAns=()=>{const s=cs();s.answers.push(s.type==='quiz'?{t:'',c:false}:{t:''});persist();renderEditor()};
+A.delAns=i=>{cs().answers.splice(+i,1);persist();renderEditor()};
+A.addAcc=()=>{cs().accepted.push('');persist();renderEditor()};
+A.delAcc=i=>{cs().accepted.splice(+i,1);persist();renderEditor()};
+A.addItem=()=>{cs().items.push('');persist();renderEditor()};
+A.delItem=i=>{cs().items.splice(+i,1);persist();renderEditor()};
+A.setTF=v=>{cs().correct=v==='1';persist();renderEditor()};
+A.rmImg=(a,el,e)=>{e.stopPropagation();cs().img='';persist();renderEditor()};
+C.img=el=>{const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cs().img=c.toDataURL('image/jpeg',.82);if(saveQuizzes())renderEditor()};im.onerror=()=>toast('לא הצלחתי לקרוא את התמונה');im.src=fr.result};fr.readAsDataURL(f)};
+C.type=el=>{const q=cq();q.slides[sel]=convertSlide(cs(),el.value);persist();renderEditor()};
+C.time=el=>{cs().time=+el.value;persist()};
+C.points=el=>{cs().points=+el.value;persist()};
+C.num=el=>{const s=cs(),k=el.dataset.k;let v=parseFloat(el.value);if(isNaN(v))v=0;if(['step','full','zero'].includes(k))v=Math.abs(v);if(k==='step'&&!v)v=1;s[k]=v;if(s.max<=s.min)s.max=s.min+1;persist();renderEditor()};
+C.unit=el=>{cs().unit=el.value;persist();renderEditor()};
+C.set=el=>{cq().settings[el.dataset.k]=el.checked;persist()};
+A.moveS=d=>{const sl=cq().slides,j=sel+(+d);if(j<0||j>=sl.length)return;[sl[sel],sl[j]]=[sl[j],sl[sel]];sel=j;persist();renderEditor()};
+A.dupS=()=>{const n=clone(cs());n.id=uid();cq().slides.splice(sel+1,0,n);sel++;persist();renderEditor()};
+A.delS=()=>{const sl=cq().slides;if(!confirm('למחוק את השקופית?'))return;sl.splice(sel,1);sel=Math.max(0,Math.min(sel,sl.length-1));persist();renderEditor()};
+
+/* ============ HOST ============ */
+function prepQuiz(q){
+  const out=clone(q);const problems=[];
+  out.slides=out.slides.filter(s=>{
+    if(s.type==='quiz'||s.type==='poll'){s.answers=s.answers.filter(a=>String(a.t).trim());if(s.answers.length<2){problems.push(s);return false}}
+    if(s.type==='quiz'&&!s.answers.some(a=>a.c)){problems.push(s);return false}
+    if(s.type==='type'){s.accepted=s.accepted.filter(a=>norm(a));if(!s.accepted.length){problems.push(s);return false}}
+    if(s.type==='puzzle'){s.items=s.items.filter(a=>String(a).trim());if(s.items.length<2){problems.push(s);return false}}
+    return true});
+  return {quiz:out,problems};
+}
+function startHost(i){
+  const {quiz,problems}=prepQuiz(quizzes[i]);
+  if(!quiz.slides.length){toast('אין בחידון שקופיות תקינות להפעלה');return}
+  if(problems.length&&!confirm(problems.length+' שקופיות לא מלאות (חסרות תשובות או תשובה נכונה) ידולגו. להמשיך?'))return;
+  window.H={quiz,code:'',peer:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i};
+  H.qTotal=quiz.slides.filter(s=>s.type!=='slide').length;
+  view='host';hostPeer();render();
+}
+function hostPeer(){
+  if(typeof Peer==='undefined'){H.status='error';render();return}
+  H.code=String(Math.floor(100000+Math.random()*900000));H.status='connecting';
+  const p=new Peer(PREFIX+H.code,{debug:0});H.peer=p;
+  p.on('open',()=>{H.status='ready';if(H.phase==='lobby')render()});
+  p.on('error',e=>{if(e.type==='unavailable-id'){p.destroy();hostPeer();return}
+    if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)&&H.status!=='ready'){H.status='error';render()}else console.warn('peer',e.type,e)});
+  p.on('disconnected',()=>{if(!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(e){}},1500)});
+  p.on('connection',conn=>{conn.on('data',d=>{try{hostOnMsg(conn,d)}catch(e){console.error(e)}});const off=()=>hostOnClose(conn);conn.on('close',off);conn.on('error',off)});
+}
+function hostOnClose(conn){const pl=H&&H.players[conn.pid];if(pl&&pl.conn===conn){pl.online=false;pl.conn=null;if(H.phase==='lobby')render();else updateCounts()}}
+function players(){return Object.values(H.players)}
+function online(){return players().filter(p=>p.online)}
+function send(pl,m){try{if(pl.conn&&pl.conn.open)pl.conn.send(m)}catch(e){}}
+function broadcast(f){online().forEach(p=>send(p,typeof f==='function'?f(p):f))}
+function hostOnMsg(conn,d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='join'){
+    const pid=String(d.pid||'').slice(0,40);const name=String(d.name||'').trim().slice(0,16);
+    if(!pid)return;
+    if(!name){conn.send({t:'err',m:'צריך לבחור כינוי'});return}
+    if(H.kicked.has(pid)){conn.send({t:'err',m:'המנחה הוציא אותך מהמשחק'});return}
+    if(players().some(x=>x.name===name&&x.pid!==pid)){conn.send({t:'err',m:'הכינוי הזה כבר תפוס – בחרו אחר',retry:1});return}
+    const av={bg:(d.av&&d.av.bg)|0,f:(d.av&&d.av.f)|0,h:(d.av&&d.av.h)|0};
+    let pl=H.players[pid];
+    if(!pl)pl=H.players[pid]={pid,name,av,score:0,streak:0,correct:0,last:null};
+    else{pl.name=name;pl.av=av}
+    if(pl.conn&&pl.conn!==conn){try{pl.conn.close()}catch(e){}}
+    pl.conn=conn;pl.online=true;conn.pid=pid;
+    conn.send({t:'welcome',name,av,score:pl.score});
+    sendState(pl);
+    if(H.phase==='lobby'){sfx.join();render()}else updateCounts();
+    return;
+  }
+  const pl=H.players[conn.pid];if(!pl)return;
+  if(d.t==='ans'){
+    if(H.phase!=='question'||d.idx!==H.idx||H.answers[pl.pid])return;
+    H.answers[pl.pid]={v:d.v,t:Math.max(0,(performance.now()-H.qStart)/1000)};
+    send(pl,{t:'got'});updateCounts();
+    if(online().every(p=>H.answers[p.pid]))closeQuestion();
+  }
+}
+function curS(){return H.quiz.slides[H.idx]}
+function qNum(){return H.quiz.slides.slice(0,H.idx+1).filter(s=>s.type!=='slide').length}
+function sendState(pl){
+  switch(H.phase){
+    case 'lobby':send(pl,{t:'lobby'});break;
+    case 'intro':send(pl,{t:'ready',num:qNum(),n:H.qTotal,type:curS().type});break;
+    case 'question':send(pl,H.answers[pl.pid]?{t:'got'}:qMsg());break;
+    case 'reveal':case 'board':send(pl,pl.last&&pl.last.idx===H.idx?pl.last:{t:'wait'});break;
+    case 'slide':send(pl,{t:'slide'});break;
+    case 'end':send(pl,endMsg(pl));break;
+  }
+}
+function qMsg(){
+  const s=curS(),st=H.quiz.settings;
+  const m={t:'q',idx:H.idx,num:qNum(),n:H.qTotal,type:s.type,q:s.q,time:s.time,remain:Math.max(0,s.time-(performance.now()-H.qStart)/1000)};
+  if(s.type==='quiz'||s.type==='poll'){m.choices=H.disp.map(k=>st.showText?s.answers[k].t:'');m.multi=s.type==='quiz'&&s.answers.filter(a=>a.c).length>1}
+  if(s.type==='tf')m.choices=st.showText?['נכון','לא נכון']:['',''];
+  if(s.type==='slider')Object.assign(m,{min:s.min,max:s.max,step:s.step||1,unit:s.unit});
+  if(s.type==='puzzle')m.items=H.items.map(i=>({i,t:s.items[i]}));
+  return m;
+}
+function clearTimers(){H.timers.forEach(t=>{clearTimeout(t);clearInterval(t)});H.timers=[]}
+function goSlide(i){
+  clearTimers();H.idx=i;H.answers={};H.dist=null;
+  if(i>=H.quiz.slides.length){hostEnd();return}
+  const s=curS();
+  if(s.type==='slide'){H.phase='slide';broadcast({t:'slide'});render();return}
+  if(s.type==='quiz'||s.type==='poll'){const idx=s.answers.map((_,k)=>k);H.disp=H.quiz.settings.randomize?shuffle(idx):idx}
+  if(s.type==='tf')H.disp=[0,1];
+  if(s.type==='puzzle'){const idx=s.items.map((_,k)=>k);let sh=shuffle(idx);for(let n=0;n<10&&sh.every((x,k)=>x===k);n++)sh=shuffle(idx);H.items=sh}
+  H.phase='intro';broadcast({t:'ready',num:qNum(),n:H.qTotal,type:s.type});render();
+  H.timers.push(setTimeout(openQuestion,4000));
+}
+function openQuestion(){
+  clearTimers();H.phase='question';H.qStart=performance.now();broadcast(qMsg());render();
+  let lastSec=-1;
+  H.timers.push(setInterval(()=>{const s=curS();const rem=Math.ceil(s.time-(performance.now()-H.qStart)/1000);
+    const el=document.getElementById('timer');if(el){el.textContent=Math.max(0,rem);el.classList.toggle('low',rem<=5)}
+    if(rem!==lastSec&&rem<=5&&rem>0)sfx.tick();lastSec=rem;
+    if(rem<=0)closeQuestion()},200));
+}
+function updateCounts(){const el=document.getElementById('acount');if(el)el.textContent=Object.keys(H.answers).length;const c=document.getElementById('pcount');if(c)c.textContent=online().length}
+function grade(s,a){
+  if(!a)return {ok:false,pts:0,none:true};
+  const T=s.time||1,sp=Math.max(.5,1-(Math.min(a.t,T)/T)/2),P=s.points;
+  switch(s.type){
+    case 'quiz':{const picks=[...new Set((Array.isArray(a.v)?a.v:[a.v]).map(k=>H.disp[k|0]).filter(k=>k!==undefined))];
+      const nc=s.answers.filter(x=>x.c).length;
+      if(!picks.length)return {ok:false,pts:0};
+      if(picks.some(k=>!s.answers[k].c))return {ok:false,pts:0};
+      const frac=nc>1?picks.length/nc:1;return {ok:true,pts:Math.round(P*sp*frac)}}
+    case 'tf':{const ok=((a.v|0)===0)===!!s.correct;return {ok,pts:ok?Math.round(P*sp):0}}
+    case 'slider':{const v=+a.v;if(!isFinite(v))return {ok:false,pts:0};const d=Math.abs(v-s.correct);const full=+s.full||0,zero=Math.max(full,+s.zero||0);
+      let acc=d<=full?1:(zero>full&&d<zero?1-(d-full)/(zero-full):0);
+      return {ok:acc>0,pts:Math.round(P*acc*(.75+.25*((sp-.5)*2))),acc}}
+    case 'type':{const ok=s.accepted.some(x=>norm(x)===norm(a.v));return {ok,pts:ok?Math.round(P*sp):0}}
+    case 'puzzle':{const v=Array.isArray(a.v)?a.v:[];const ok=v.length===s.items.length&&v.every((x,k)=>x===k);return {ok,pts:ok?Math.round(P*sp):0}}
+  }
+  return {ok:null,pts:0};
+}
+function ranked(){return players().slice().sort((a,b)=>b.score-a.score)}
+function closeQuestion(){
+  if(H.phase!=='question')return;
+  clearTimers();const s=curS();
+  const dist={answers:H.answers};
+  if(['quiz','poll','tf'].includes(s.type)){const n=s.type==='tf'?2:s.answers.length;dist.counts=new Array(n).fill(0);
+    Object.values(H.answers).forEach(a=>{(Array.isArray(a.v)?a.v:[a.v]).forEach(k=>{k=k|0;if(k>=0&&k<n)dist.counts[k]++})})}
+  if(s.type==='type'||s.type==='cloud'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:s.type==='type'&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
+  if(s.type==='slider')dist.vals=Object.values(H.answers).map(a=>+a.v).filter(isFinite);
+  if(s.type==='puzzle')dist.okCount=Object.values(H.answers).filter(a=>grade(s,a).ok).length;
+  H.dist=dist;
+  const scored=SCORED.includes(s.type);
+  players().forEach(p=>{
+    if(!scored){p.last={t:'res',idx:H.idx,poll:true,answered:!!H.answers[p.pid],score:p.score};return}
+    const g=grade(s,H.answers[p.pid]);let bonus=0;
+    if(g.ok){p.streak++;p.correct++;if(H.quiz.settings.streak&&p.streak>=2&&s.points>0)bonus=100}else p.streak=0;
+    p.score+=g.pts+bonus;p.lastPts=g.pts+bonus;
+    p.last={t:'res',idx:H.idx,ok:g.ok,none:!!g.none,pts:g.pts+bonus,bonus,score:p.score,streak:p.streak};
+  });
+  if(scored){const r=ranked();r.forEach((p,k)=>{p.last.rank=k+1;p.last.total=r.length;const above=r[k-1];if(above)p.last.behind={name:above.name,by:above.score-p.score}})}
+  players().forEach(p=>send(p,p.last));
+  H.phase='reveal';sfx.gong();render();
+}
+function hostEnd(){clearTimers();H.phase='end';H.idx=H.quiz.slides.length;broadcast(p=>endMsg(p));sfx.fanfare();render()}
+function endMsg(p){const r=ranked();return {t:'end',rank:r.indexOf(p)+1,total:r.length,score:p.score,correct:p.correct,qn:H.qTotal}}
+function hostNext(){
+  if(!H)return;
+  switch(H.phase){
+    case 'lobby':if(H.status!=='ready')return;if(!online().length&&!confirm('עדיין אין שחקנים. להתחיל בכל זאת?'))return;goSlide(0);break;
+    case 'intro':openQuestion();break;
+    case 'question':closeQuestion();break;
+    case 'reveal':if(SCORED.includes(curS().type)&&curS().points>0){H.phase='board';render()}else goSlide(H.idx+1);break;
+    case 'board':case 'slide':goSlide(H.idx+1);break;
+  }
+}
+A.hostNext=hostNext;
+A.kick=pid=>{const p=H.players[pid];if(!p)return;if(!confirm('להוציא את '+p.name+' מהמשחק?'))return;send(p,{t:'err',m:'המנחה הוציא אותך מהמשחק'});H.kicked.add(pid);try{p.conn&&p.conn.close()}catch(e){}delete H.players[pid];render()};
+A.mute=()=>{H.mute=!H.mute;render()};
+A.fs=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+A.exitHost=()=>{if(H.phase!=='end'&&!confirm('לצאת מהמשחק? השחקנים ינותקו.'))return;stopHost();view='home';render()};
+A.retryPeer=()=>{try{H.peer&&H.peer.destroy()}catch(e){}hostPeer();render()};
+A.copyLink=()=>{const u=joinUrl();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('הקישור הועתק')).catch(()=>prompt('העתיקו את הקישור:',u))};
+A.again=()=>{const i=H.returnIdx;stopHost();startHost(i)};
+A.csv=()=>{const r=ranked();const rows=[['מקום','כינוי','ניקוד','תשובות נכונות']].concat(r.map((p,k)=>[k+1,p.name,p.score,p.correct+'/'+H.qTotal]));
+  const csv='\ufeff'+rows.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='תוצאות.csv';a.click()};
+A.toHome=()=>{stopHost();view='home';render()};
+function stopHost(){if(!H)return;clearTimers();broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});setTimeout(()=>{try{H&&H.peer&&H.peer.destroy()}catch(e){}window.H=null},300);const h=H;setTimeout(()=>{try{h.peer.destroy()}catch(e){}},400)}
+function joinUrl(){return location.origin+location.pathname+'?code='+H.code}
+function qrSvg(u){try{const q=qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:5,margin:1})}catch(e){return ''}}
+function renderHost(){
+  const s=curS();let body='',next='';
+  switch(H.phase){
+    case 'lobby':body=hostLobby();break;
+    case 'intro':body=`<div class="intro"><span class="ttype">${TYPES[s.type].icon} ${TYPES[s.type].name}</span><div class="qtext">${esc(s.q)}</div><div class="introbar"><div></div></div></div>`;next='דילוג ←';break;
+    case 'question':body=hostQ(s,false);next='סיום השאלה';break;
+    case 'reveal':body=hostQ(s,true);next=SCORED.includes(s.type)&&s.points>0?'טבלת הניקוד ←':(H.idx>=H.quiz.slides.length-1?'לתוצאות הסופיות ←':'הבא ←');break;
+    case 'board':body=hostBoard();next=H.idx>=H.quiz.slides.length-1?'לתוצאות הסופיות ←':'הבא ←';break;
+    case 'slide':{const img=safeImg(s.img);body=`<div class="slideview"><h1>${esc(s.q)}</h1>${img?`<img src="${esc(img)}" alt="">`:''}${s.body?`<p>${esc(s.body)}</p>`:''}</div>`;next=H.idx>=H.quiz.slides.length-1?'לתוצאות ←':'הבא ←';break}
+    case 'end':body=hostPodium();break;
+  }
+  const prog=H.phase==='lobby'||H.phase==='end'?esc(H.quiz.title):(s&&s.type!=='slide'?`שאלה ${qNum()} מתוך ${H.qTotal}`:'');
+  app.innerHTML=`<div class="host"><div class="htop"><div class="hcode">${H.phase!=='lobby'&&H.phase!=='end'?`קוד: <b>${H.code}</b> · 👥 <span id="pcount">${online().length}</span>`:''}</div><div class="hprog">${prog}</div>
+  <div class="hctl"><button class="btn icon ghost" data-act="mute" title="צליל">${H.mute?'🔇':'🔊'}</button><button class="btn icon ghost" data-act="fs" title="מסך מלא">⛶</button><button class="btn icon ghost" data-act="exitHost" title="יציאה">✕</button></div></div>
+  <div class="hbody">${body}</div>${next?`<button class="btn warn big nextbtn" data-act="hostNext">${next}</button>`:''}</div>`;
+}
+function hostLobby(){
+  if(H.status==='error')return `<div class="err"><h2>אין חיבור לשירות המשחק</h2><p>${typeof Peer==='undefined'?'רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו את הדף.':'לא הצלחתי להתחבר. בדקו את החיבור לאינטרנט (ייתכן שהרשת חוסמת) ונסו שוב.'}</p><button class="btn primary" data-act="retryPeer">ניסיון חוזר</button></div>`;
+  if(H.status!=='ready')return `<div class="center" style="padding-top:80px"><div class="spin"></div><h2>פותח חדר משחק…</h2></div>`;
+  const u=joinUrl(),ps=players();setTimeout(()=>ps.forEach(p=>H.seen.add(p.pid)),400);
+  return `<div class="lobby"><div class="joinbox"><div><div class="jl">נכנסים מהטלפון לכתובת:</div><div class="jurl">${esc(location.host+location.pathname)}</div><div class="jl">ומקלידים את קוד המשחק:</div><div class="jcode">${H.code}</div>
+   <button class="btn ghost" style="background:#efeaff;color:#2a1a5e;margin-top:12px" data-act="copyLink">🔗 העתקת קישור ישיר</button></div><div class="qr" title="סריקה מצטרפת ישירות">${qrSvg(u)}</div></div>
+   <div class="lobbybar"><span class="cnt">👥 <span id="pcount">${online().length}</span> שחקנים</span><b style="font-size:1.6rem">${esc(H.quiz.title)}</b><button class="btn warn big" data-act="hostNext">התחלה ▶</button></div>
+   <div class="players">${ps.length?ps.map(p=>`<div class="pchip ${p.online?'':'off'} ${H.seen.has(p.pid)?'':'new'}" data-act="kick" data-arg="${esc(p.pid)}" title="לחיצה להוצאה">${avatarHtml(p.av,'sm')}<span class="nm">${esc(p.name)}</span></div>`).join(''):'<div class="waiting">מחכים לשחקנים…</div>'}</div></div>`;
+}
+function hostQ(s,rev){
+  const img=safeImg(s.img),n=Object.keys(H.answers).length,D=H.dist;
+  let mid='',bottom='';
+  if(!rev){
+    const rem=Math.max(0,Math.ceil(s.time-(performance.now()-H.qStart)/1000));
+    mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
+  } else mid=`<div style="height:18px"></div>`;
+  const texts=s.type==='tf'?['נכון','לא נכון']:(s.answers||[]).length?H.disp.map(k=>s.answers[k].t):[];
+  const correctDisp=k=>s.type==='tf'?((k===0)===!!s.correct):(s.type==='quiz'&&s.answers[H.disp[k]].c);
+  const colorOf=k=>s.type==='tf'?(k===0?1:0):k;
+  const shapeOf=k=>SHAPES[colorOf(k)];
+  if(['quiz','poll','tf'].includes(s.type)){
+    if(rev){const max=Math.max(1,...D.counts);
+      bottom=`<div class="bars">${texts.map((t,k)=>`<div class="bar ${s.type!=='poll'&&!correctDisp(k)?'dim':''}"><div class="lab">${s.type!=='poll'&&correctDisp(k)?'✓ ':''}${D.counts[k]}</div><div class="fill c${colorOf(k)}" style="height:${D.counts[k]/max*100}%"></div></div>`).join('')}</div>`;
+    }
+    bottom+=`<div class="htiles">${texts.map((t,k)=>`<div class="htile c${colorOf(k)} ${rev&&s.type!=='poll'&&!correctDisp(k)?'dim':''}"><span class="shape">${shapeOf(k)}</span><span>${esc(t)}</span>${rev&&s.type!=='poll'&&correctDisp(k)?'<span class="ok">✓</span>':''}</div>`).join('')}</div>`;
+  }
+  if(s.type==='slider'){
+    if(!rev)bottom=`<div class="bigmsg">🎚️ בחרו מספר בין <b>${esc(s.min)}</b> ל-<b>${esc(s.max)}</b> ${esc(s.unit)}</div>`;
+    else{const R=(s.max-s.min)||1,pc=v=>Math.max(0,Math.min(100,(v-s.min)/R*100));const avg=D.vals.length?D.vals.reduce((a,b)=>a+b,0)/D.vals.length:null;
+      bottom=`<div class="revnum"><div>התשובה הנכונה</div><div class="val">${esc(s.correct)} ${esc(s.unit)}</div>${avg!==null?`<div>ממוצע הניחושים: <b>${Math.round(avg*10)/10}</b></div>`:''}</div>
+      <div class="sline"><div class="zone" style="left:${pc(s.correct-s.zero)}%;width:${pc(s.correct+s.zero)-pc(s.correct-s.zero)}%"></div><div class="cor" style="left:${pc(s.correct)}%"></div>
+      ${players().filter(p=>H.answers[p.pid]).map(p=>`<span class="dot" title="${esc(p.name)}" style="left:${pc(+H.answers[p.pid].v)}%;background:${AV_BG[p.av.bg|0]||'#999'}">${AV_FACE[p.av.f|0]||''}</span>`).join('')}</div><div class="sends"><span>${esc(s.min)}</span><span>${esc(s.max)}</span></div>`}
+  }
+  if(s.type==='type'){
+    if(!rev)bottom=`<div class="bigmsg">⌨️ הקלידו את התשובה בטלפון</div>`;
+    else bottom=`<div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,30).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div>`;
+  }
+  if(s.type==='cloud'){
+    if(!rev)bottom=`<div class="bigmsg">☁️ כתבו את התשובה בטלפון</div>`;
+    else{const mx=Math.max(1,...D.words.map(w=>w.c));bottom=`<div class="cloud">${D.words.length?shuffle(D.words.slice(0,60)).map((w,k)=>`<span style="font-size:${1+w.c/mx*3.2}rem;color:${['#ffb400','#fff','#00e0c4','#ff8fa3','#b9a8ff','#7fd3ff'][k%6]}">${esc(w.t)}</span>`).join(''):'<span>אין תשובות</span>'}</div>`}
+  }
+  if(s.type==='puzzle'){
+    const order=rev?s.items.map((_,k)=>k):H.items;
+    bottom=`${rev?`<div class="bigmsg">✓ ${D.okCount} סידרו נכון</div>`:''}<div class="pzl">${order.map((k,j)=>`<div class="c${k%6}"><span class="shape">${rev?j+1:SHAPES[k%6]}</span>${esc(s.items[k])}</div>`).join('')}</div>`;
+  }
+  return `<div class="qtext">${esc(s.q)}</div>${mid}${bottom}`;
+}
+function hostBoard(){const r=ranked().slice(0,5);
+  return `<div class="board"><h1>🏆 טבלת הניקוד</h1>${r.map((p,k)=>`<div class="brow" style="animation-delay:${k*.08}s"><span class="rk">${k+1}</span>${avatarHtml(p.av,'xs')}<span class="nm">${esc(p.name)}</span>${p.streak>=2?`<span class="st">🔥${p.streak}</span>`:''}<span>${p.score}</span></div>`).join('')||'<p class="bigmsg">אין שחקנים</p>'}</div>`}
+function hostPodium(){const r=ranked();const pod=(p,c)=>p?`<div class="pod ${c}">${avatarHtml(p.av,'xl')}<div class="nm">${esc(p.name)}</div><div class="sc">${p.score} נק׳</div><div class="blk">${c[1]}</div></div>`:`<div class="pod ${c}"></div>`;
+  return `<div class="podium">${pod(r[1],'p2')}${pod(r[0],'p1')}${pod(r[2],'p3')}</div>
+  ${r.length>3?`<div class="alist">${r.slice(3,30).map((p,k)=>`<span>${k+4}. ${esc(p.name)} – ${p.score}</span>`).join('')}</div>`:''}
+  <div class="endbtns"><button class="btn light" data-act="csv">⬇ הורדת תוצאות</button><button class="btn primary" data-act="again">▶ משחק חוזר</button><button class="btn ghost" data-act="toHome">לרשימת החידונים</button></div>`}
+
+/* ============ PLAYER ============ */
+function startPlayer(code){
+  let saved={};try{saved=JSON.parse(localStorage.getItem('hidonit.me')||'{}')}catch(e){}
+  let pid=sessionStorage.getItem('hidonit.pid');if(!pid){pid=uid()+uid();sessionStorage.setItem('hidonit.pid',pid)}
+  P={phase:code?'profile':'code',code:code||'',pid,name:saved.name||'',av:saved.av||{bg:Math.floor(Math.random()*AV_BG.length),f:Math.floor(Math.random()*AV_FACE.length),h:0},score:0,q:null,res:null,lost:false,peer:null,conn:null,picks:[],order:[],sval:0,err:''};
+  view='player';render();
+}
+function renderPlayer(){
+  let b='';const q=P.q;
+  switch(P.phase){
+    case 'code':b=`<div class="center"><div class="logo">חידונית<span>✦</span></div><div class="card"><input class="big-in" id="codeIn" inputmode="numeric" maxlength="6" placeholder="קוד משחק" value="${esc(P.code)}" autofocus><button class="btn primary big w100" data-act="pCode" data-enter>המשך</button>${P.err?`<p style="color:#d63031;font-weight:700">${esc(P.err)}</p>`:''}</div><button class="btn ghost" data-act="pHome">→ ליצירת חידון</button></div>`;break;
+    case 'profile':b=`<div class="center"><div style="margin-top:24px">${avatarHtml(P.av,'xl')}</div><div class="card">
+      <input class="big-in" id="nameIn" maxlength="16" placeholder="הכינוי שלך" value="${esc(P.name)}">
+      <div class="optlabel">צבע</div><div class="opts">${AV_BG.map((c,i)=>`<button class="opt ${P.av.bg===i?'on':''}" style="background:${c}" data-act="pAv" data-arg="bg:${i}"></button>`).join('')}</div>
+      <div class="optlabel">דמות</div><div class="opts">${AV_FACE.map((f,i)=>`<button class="opt ${P.av.f===i?'on':''}" data-act="pAv" data-arg="f:${i}">${f}</button>`).join('')}</div>
+      <div class="optlabel">כובע</div><div class="opts">${AV_HAT.map((h,i)=>`<button class="opt ${P.av.h===i?'on':''}" data-act="pAv" data-arg="h:${i}">${h||'✕'}</button>`).join('')}</div>
+      <button class="btn warn big w100" data-act="pJoin" data-enter>כניסה למשחק!</button>${P.err?`<p style="color:#d63031;font-weight:700">${esc(P.err)}</p>`:''}</div></div>`;break;
+    case 'connecting':b=`<div class="center"><div class="spin"></div><h2>מתחבר למשחק ${esc(P.code)}…</h2></div>`;break;
+    case 'lobby':b=`<div class="center">${avatarHtml(P.av,'xl')}<h1>${esc(P.name)}</h1><h2>אתם בפנים! 🎉</h2><p>רואים את השם שלכם על המסך?<br>מחכים שהמנחה יתחיל…</p></div>`;break;
+    case 'ready':b=`<div class="center"><h2>שאלה ${P.ready.num} מתוך ${P.ready.n}</h2><div style="font-size:4rem">${TYPES[P.ready.type]?TYPES[P.ready.type].icon:'❓'}</div><h1>התכוננו…</h1><div class="spin"></div></div>`;break;
+    case 'q':b=playerQ(q);break;
+    case 'got':b=`<div class="center"><div class="spin"></div><h1>התשובה נקלטה!</h1><p>מחכים לשאר השחקנים…</p></div>`;break;
+    case 'res':{const r=P.res;
+      if(r.poll)b=`<div class="center"><div class="resbig">${r.answered?'🗳️':'⏰'}</div><h1>${r.answered?'תודה!':'לא נשלחה תשובה'}</h1><p>הסתכלו על התוצאות במסך</p></div>`;
+      else b=`<div class="center"><div class="resbig">${r.ok?'✅':r.none?'⏰':'❌'}</div><h1>${r.ok?'נכון!':r.none?'נגמר הזמן':'לא נכון'}</h1>
+        ${r.streak>=2?`<div>🔥 רצף של ${r.streak}${r.bonus?` (+${r.bonus} בונוס)`:''}</div>`:''}<div class="respill">+${r.pts}</div>
+        <p>אתם במקום <b>${r.rank}</b> מתוך ${r.total}${r.behind?`<br>${r.behind.by} נקודות אחרי ${esc(r.behind.name)}`:r.rank===1?'<br>👑 בראש הטבלה!':''}</p></div>`;
+      break}
+    case 'slide':b=`<div class="center"><div class="resbig">👀</div><h1>הסתכלו על המסך</h1></div>`;break;
+    case 'wait':b=`<div class="center"><div class="spin"></div><h2>מחכים לשאלה הבאה…</h2></div>`;break;
+    case 'end':{const e=P.end;b=`<div class="center"><div class="resbig">${e.rank===1?'🏆':e.rank===2?'🥈':e.rank===3?'🥉':'🎉'}</div><h1>מקום ${e.rank} מתוך ${e.total}</h1><div class="respill">${e.score} נק׳</div><p>${e.correct} תשובות נכונות מתוך ${e.qn}</p></div>`;break}
+    case 'err':b=`<div class="center"><div class="resbig">😕</div><h2>${esc(P.err)}</h2><button class="btn light" data-act="pRestart">${P.over?'משחק אחר':'ניסיון חוזר'}</button></div>`;break;
+  }
+  const bg=P.phase==='res'&&P.res&&!P.res.poll?(P.res.ok?'res-ok':P.res.none?'res-n':'res-no'):'';
+  const showTop=!['code','profile','connecting','err'].includes(P.phase);
+  app.innerHTML=`<div class="player ${bg}">${showTop?`<div class="ptop">${avatarHtml(P.av,'xs')}<span>${esc(P.name)}</span><span class="pscore">${P.score}</span></div>`:''}<div class="pbody">${b}</div>${P.lost&&showTop?'<div class="lost">החיבור נותק – מתחבר מחדש…</div>':''}</div>`;
+  if(P.phase==='q')startPTimer();
+}
+function playerQ(q){
+  let h=`<div class="ptime"><div id="ptb" style="width:100%"></div></div><div class="pq">${esc(q.q)}</div>`;
+  if(['quiz','poll','tf'].includes(q.type)){const n=q.choices.length;
+    h+=`<div class="ptiles ${n===2?'n2':''}">${q.choices.map((t,k)=>{const c=q.type==='tf'?(k===0?1:0):k;return `<button class="ptile c${c} ${P.picks.includes(k)?'sel':''}" data-act="pPick" data-arg="${k}"><span class="shape">${SHAPES[c]}</span>${t?`<span>${esc(t)}</span>`:''}</button>`}).join('')}</div>`;
+    if(q.multi)h+=`<p style="text-align:center;margin:8px 0 4px">אפשר לבחור כמה תשובות</p><button class="btn warn big w100" data-act="pMulti" ${P.picks.length?'':'disabled'}>שליחה</button>`;
+  }
+  if(q.type==='slider')h+=`<div class="center" style="justify-content:flex-start;gap:8px"><div class="sval"><span id="sval">${P.sval}</span> <small>${esc(q.unit||'')}</small></div>
+    <input type="range" class="prange" min="${q.min}" max="${q.max}" step="${q.step}" value="${P.sval}" data-in="pSlide">
+    <div class="sends" style="width:100%;margin:0"><span>${q.min}</span><span>${q.max}</span></div>
+    <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
+    <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
+  if(q.type==='type'||q.type==='cloud')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'התשובה שלכם'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
+  if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
+  return h;
+}
+let pTimer=null;
+function startPTimer(){clearInterval(pTimer);const q=P.q;if(!q)return;const end=P.qAt+q.remain*1000;pTimer=setInterval(()=>{const el=document.getElementById('ptb');if(!el||P.phase!=='q'){clearInterval(pTimer);return}el.style.width=Math.max(0,(end-Date.now())/(q.time*1000)*100)+'%'},250)}
+function pSend(v){if(!P.conn||!P.conn.open){toast('אין חיבור כרגע');return}P.conn.send({t:'ans',idx:P.q.idx,v});if(navigator.vibrate)navigator.vibrate(30);P.phase='got';render()}
+A.pHome=()=>{history.replaceState(null,'',location.pathname);view='home';render()};
+A.pCode=()=>{const v=(document.getElementById('codeIn').value||'').replace(/\D/g,'');if(v.length!==6){P.err='הקוד צריך להיות 6 ספרות';render();return}P.code=v;P.err='';P.phase='profile';render()};
+A.pAv=a=>{const nameEl=document.getElementById('nameIn');if(nameEl)P.name=nameEl.value;const [k,v]=a.split(':');P.av[k]=+v;render()};
+A.pJoin=()=>{const n=(document.getElementById('nameIn').value||'').trim();if(!n){P.err='בחרו כינוי';render();return}P.name=n.slice(0,16);P.err='';try{localStorage.setItem('hidonit.me',JSON.stringify({name:P.name,av:P.av}))}catch(e){}P.phase='connecting';render();pConnect()};
+A.pRestart=()=>{try{P.peer&&P.peer.destroy()}catch(e){}if(P.over)startPlayer('');else{P.phase=P.retryName?'profile':'code';P.err=P.retryName?P.err:'';if(!P.retryName)P.err='';render()}};
+A.pPick=k=>{k=+k;if(P.q.multi){P.picks=P.picks.includes(k)?P.picks.filter(x=>x!==k):[...P.picks,k];render()}else pSend(k)};
+A.pMulti=()=>{if(P.picks.length)pSend(P.picks.slice())};
+I.pSlide=el=>{P.sval=+el.value;document.getElementById('sval').textContent=P.sval};
+A.pStep=d=>{const q=P.q;P.sval=Math.max(q.min,Math.min(q.max,Math.round((P.sval+(+d)*q.step)*1e6)/1e6));render()};
+A.pSlider=()=>pSend(P.sval);
+A.pText=()=>{const v=(document.getElementById('txtIn').value||'').trim();if(!v){toast('כתבו תשובה');return}pSend(v.slice(0,30))};
+A.pMove=a=>{const [j,d]=a.split(':').map(Number);const k=j+d;if(k<0||k>=P.order.length)return;[P.order[j],P.order[k]]=[P.order[k],P.order[j]];render()};
+A.pPuzzle=()=>pSend(P.order.map(x=>x.i));
+function pConnect(){
+  if(typeof Peer==='undefined'){P.phase='err';P.err='רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו.';render();return}
+  if(!P.peer||P.peer.destroyed){P.peer=new Peer({debug:0});
+    P.peer.on('open',()=>pOpenConn());
+    P.peer.on('error',e=>{if(e.type==='peer-unavailable'){if(P.joined){P.lost=true;render();setTimeout(pOpenConn,3000)}else{P.phase='err';P.err='לא נמצא משחק פעיל עם הקוד '+P.code;P.retryName=0;render()}}else if(!P.joined&&['network','server-error','socket-error','browser-incompatible'].includes(e.type)){P.phase='err';P.err='בעיית חיבור לאינטרנט. נסו שוב.';render()}else console.warn(e.type)});
+    P.peer.on('disconnected',()=>{if(!P.peer.destroyed)setTimeout(()=>{try{P.peer.reconnect()}catch(e){}},1500)});
+  } else pOpenConn();
+}
+function pOpenConn(){
+  if(P.over)return;
+  const c=P.peer.connect(PREFIX+P.code,{reliable:true});
+  c.on('open',()=>{P.conn=c;c.send({t:'join',pid:P.pid,name:P.name,av:P.av})});
+  c.on('data',d=>{try{pOnMsg(d)}catch(e){console.error(e)}});
+  c.on('close',()=>{if(P.conn===c&&!P.over&&P.joined){P.lost=true;render();setTimeout(()=>{if(P.lost)pConnect()},2000)}});
+}
+function pOnMsg(d){
+  if(!d||typeof d!=='object')return;
+  switch(d.t){
+    case 'welcome':P.joined=true;P.lost=false;P.score=d.score|0;break;
+    case 'err':P.phase='err';P.err=String(d.m||'שגיאה');P.over=!!d.over||/הוציא/.test(P.err);P.retryName=!!d.retry;P.joined=d.retry?false:P.joined;if(P.over||d.retry){try{P.conn&&P.conn.close()}catch(e){}}if(d.over)P.joined=false;break;
+    case 'lobby':P.phase='lobby';break;
+    case 'ready':P.phase='ready';P.ready=d;break;
+    case 'q':P.q=d;P.qAt=Date.now();P.picks=[];
+      if(d.type==='slider'){const st=d.step||1;P.sval=Math.round(((d.min+d.max)/2-d.min)/st)*st+d.min;P.sval=Math.round(P.sval*1e6)/1e6}
+      if(d.type==='puzzle')P.order=(d.items||[]).slice();
+      P.phase='q';if(navigator.vibrate)navigator.vibrate(20);break;
+    case 'got':P.phase='got';break;
+    case 'res':P.res=d;P.score=d.score|0;P.phase='res';if(navigator.vibrate)navigator.vibrate(d.ok?[40,40,40]:120);break;
+    case 'slide':P.phase='slide';break;
+    case 'wait':P.phase='wait';break;
+    case 'end':P.end=d;P.score=d.score|0;P.phase='end';break;
+  }
+  render();
+}
+
+/* ============ start ============ */
+const urlCode=(new URLSearchParams(location.search).get('code')||'').replace(/\D/g,'');
+if(urlCode.length===6)startPlayer(urlCode);else render();
+window.addEventListener('beforeunload',e=>{if(view==='host'&&H&&H.phase!=='lobby'&&H.phase!=='end'){e.preventDefault();e.returnValue=''}});
