@@ -6,7 +6,6 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const PREFIX='hidonit-v1-';
 const LS='hidonit.quizzes.v1';
-const SHAPES=['★','♥','☾','⚡','✿','☀'];
 const TYPES={
   quiz:{name:'שאלה אמריקאית',icon:'🔘'},
   tf:{name:'נכון / לא נכון',icon:'✔️'},
@@ -15,12 +14,13 @@ const TYPES={
   puzzle:{name:'סידור לפי הסדר',icon:'🧩'},
   poll:{name:'סקר',icon:'📊'},
   cloud:{name:'ענן מילים',icon:'☁️'},
+  zoom:{name:'תקריב',icon:'🔍'},
   slide:{name:'שקופית מידע',icon:'🖼️'}
 };
-const SCORED=['quiz','tf','slider','type','puzzle'];
-const AV_BG=['#ff5c7a','#00a896','#f0a500','#7b61ff','#2d9cdb','#ff7d36','#27ae60','#e84393','#34495e'];
-const AV_FACE=['😀','😎','🤓','🥳','😺','🐶','🦊','🐼','🐸','🦄','🐵','👽','🤖','🐯','🐙','🦁'];
-const AV_HAT=['','🎩','👑','🎓','🧢','🎀','⛑️','🌸'];
+const SCORED=['quiz','tf','slider','type','puzzle','zoom'];
+const AV_BG=['#ff5c7a','#00a896','#f0a500','#7b61ff','#2d9cdb','#ff7d36','#27ae60','#e84393','#34495e','#8d6e63','#c0ca33','#ffffff'];
+const AV_FACE=['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🦉','🦄','🐺','🐗','🐴','🐲','🐻‍❄️'];
+const AV_HAT=[''];
 function avatarHtml(av,size){av=av||{};const bg=AV_BG[av.bg|0]||AV_BG[0],f=AV_FACE[av.f|0]||AV_FACE[0],h=AV_HAT[av.h|0]||'';
   return `<span class="av ${size||''}" style="background:${bg}"><span class="avf">${f}</span>${h?`<span class="avh">${h}</span>`:''}</span>`}
 function toast(m,ms=2600){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),ms)}
@@ -45,6 +45,7 @@ function newSlide(type){
   if(type==='puzzle'){s.items=['','','',''];s.time=30}
   if(type==='poll'){s.answers=[{t:''},{t:''},{t:''}];s.points=0}
   if(type==='cloud'){s.points=0;s.time=30}
+  if(type==='zoom'){s.accepted=[''];s.time=30;s.crop={x:.4,y:.4,w:.2,h:.2};s.iw=1;s.ih=1}
   if(type==='slide'){s.points=0;s.time=0;s.body=''}
   return s;
 }
@@ -113,28 +114,47 @@ function renderEditor(){
    <button class="btn ghost" data-act="openSettings">⚙ הגדרות</button>
    <button class="btn primary" data-act="hostCur">▶ הפעלה</button></div>
   <div class="ebody">
-   <aside class="slist">${q.slides.map((x,i)=>`<div class="sthumb ${i===sel?'on':''}" data-act="sel" data-arg="${i}"><span class="snum">${i+1}</span><span class="sicon">${TYPES[x.type].icon}</span><span class="stxt">${esc(x.q||TYPES[x.type].name)}</span></div>`).join('')}
+   <aside class="slist">${q.slides.map((x,i)=>`<div class="sthumb ${i===sel?'on':''}" data-act="sel" data-arg="${i}"><span class="snum">${i+1}</span><span class="sicon">${TYPES[x.type].icon}</span><span class="stxt">${esc(x.q||TYPES[x.type].name)}</span><button class="tdel" data-act="delThumb" data-arg="${i}" title="מחיקת השקופית">🗑</button></div>`).join('')}
     <div class="addwrap"><button class="btn warn w100" data-act="toggleAdd">+ הוספת שקופית</button>${addOpen?`<div class="addmenu">${Object.entries(TYPES).map(([k,t])=>`<button data-act="add" data-arg="${k}">${t.icon} ${t.name}</button>`).join('')}</div>`:''}</div>
    </aside>
    <main class="ecanvas">${s?slideEditor(s):'<p class="hint">אין שקופיות. הוסיפו אחת.</p>'}</main>
    <aside class="eprops">${s?propsEditor(s):''}</aside>
   </div>${settingsOpen?settingsModal(q):''}</div>`;
+  bindZoom();
 }
-function tileEd(a,i,s){const canX=s.answers.length>2;return `<div class="atile c${i}"><span class="shape">${SHAPES[i]}</span><input data-in="ans" data-i="${i}" value="${esc(a.t)}" placeholder="תשובה ${i+1}${i>=2&&s.type==='quiz'?' (רשות)':''}" maxlength="75">
+function tileEd(a,i,s){const canX=s.answers.length>2;return `<div class="atile c${i}"><input data-in="ans" data-i="${i}" value="${esc(a.t)}" placeholder="תשובה ${i+1}${i>=2&&s.type==='quiz'?' (רשות)':''}" maxlength="75">
  ${s.type==='quiz'?`<button class="chk ${a.c?'on':''}" data-act="toggleCorrect" data-arg="${i}" title="תשובה נכונה">✓</button>`:''}${canX?`<button class="xbtn" data-act="delAns" data-arg="${i}" title="הסרה">✕</button>`:''}</div>`}
-function slideEditor(s){
-  let h=`<textarea class="qinput" rows="2" data-in="q" placeholder="${s.type==='slide'?'כותרת השקופית':'כתבו כאן את השאלה'}" maxlength="160">${esc(s.q)}</textarea>`;
+function accList(s){return `<div class="listed">${s.accepted.map((a,i)=>`<div class="li"><span class="num">✓</span><input data-in="acc" data-i="${i}" value="${esc(a)}" placeholder="תשובה מתקבלת" maxlength="30">${s.accepted.length>1?`<button class="xbtn" style="color:#999" data-act="delAcc" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
+      ${s.accepted.length<6?`<p class="hint"><button class="btn light" data-act="addAcc">+ עוד נוסח מתקבל</button></p>`:''}<p class="hint">השחקנים יקלידו תשובה. ההשוואה מתעלמת מרווחים, ניקוד, גרשיים ואותיות גדולות/קטנות.</p>`}
+function cropHtml(s,cls){const c=s.crop||{x:.4,y:.4,w:.2,h:.2};const img=safeImg(s.img);if(!img)return '';const ar=Math.max(.2,Math.min(5,(c.w*(s.iw||1))/(c.h*(s.ih||1))));
+  const bx=c.w>=.999?0:c.x/(1-c.w)*100,by=c.h>=.999?0:c.y/(1-c.h)*100;
+  return `<div class="crop ${cls}" style="aspect-ratio:${ar};background-image:url('${img}');background-size:${100/c.w}% ${100/c.h}%;background-position:${bx}% ${by}%"></div>`}
+function zoomFull(s,cls){const c=s.crop||{x:0,y:0,w:1,h:1};const img=safeImg(s.img);return `<div class="zfull ${cls||''}"><img src="${esc(img)}" alt="" draggable="false"><div class="zrect" style="left:${c.x*100}%;top:${c.y*100}%;width:${c.w*100}%;height:${c.h*100}%"></div></div>`}
+function zoomEd(s){
   const img=safeImg(s.img);
-  h+=`<label class="imgbox">${img?`<img src="${esc(img)}" alt=""><button class="btn icon rm" data-act="rmImg">✕ הסרה</button>`:'🖼️ לחצו להוספת תמונה'}<input type="file" accept="image/*" hidden data-ch="img"></label>`;
+  if(!img)return `<label class="imgbox">🔍 העלו תמונה גדולה – ואז תגזרו ממנה חלק קטן<input type="file" accept="image/*" hidden data-ch="img"></label>`;
+  return `<div class="zoomwrap"><div><div class="zsel" id="zoomsel">${zoomFull(s)}</div><p class="hint">גררו על התמונה כדי לסמן את החלק שיוצג למשתתפים</p></div>
+  <div class="zprev"><b>כך יראו המשתתפים:</b>${cropHtml(s,'')}<label class="btn light">החלפת תמונה<input type="file" accept="image/*" hidden data-ch="img"></label></div></div>
+  <p class="hint">התשובות הנכונות (השחקנים יקלידו מה רואים בתמונה):</p>`}
+function bindZoom(){const el=document.getElementById('zoomsel');if(!el)return;const box=el.querySelector('.zfull');const r=el.querySelector('.zrect');let st=null,c=null;
+  const pos=e=>{const b=box.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))}};
+  box.addEventListener('pointerdown',e=>{e.preventDefault();try{box.setPointerCapture(e.pointerId)}catch(x){}st=pos(e);c=null});
+  box.addEventListener('pointermove',e=>{if(!st)return;const p=pos(e);c={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y)};Object.assign(r.style,{left:c.x*100+'%',top:c.y*100+'%',width:c.w*100+'%',height:c.h*100+'%'})});
+  const end=()=>{if(!st)return;st=null;if(c&&c.w>.01&&c.h>.01){cs().crop=c;persist()}renderEditor()};
+  box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end)}
+function slideEditor(s){
+  let h=`<textarea class="qinput" rows="2" data-in="q" placeholder="${s.type==='slide'?'כותרת השקופית':s.type==='zoom'?'למשל: מה רואים בתמונה?':'כתבו כאן את השאלה'}" maxlength="160">${esc(s.q)}</textarea>`;
+  const img=safeImg(s.img);
+  if(s.type!=='zoom')h+=`<label class="imgbox">${img?`<img src="${esc(img)}" alt=""><button class="btn icon rm" data-act="rmImg">✕ הסרה</button>`:'🖼️ לחצו להוספת תמונה'}<input type="file" accept="image/*" hidden data-ch="img"></label>`;
   switch(s.type){
     case 'quiz':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד תשובה</button></p>`:''}<p class="hint">סמנו ✓ ליד התשובה הנכונה. אפשר לסמן כמה – ואז השחקנים יוכלו לבחור כמה תשובות.</p>`;break;
     case 'poll':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד אפשרות</button></p>`:''}<p class="hint">סקר – אין תשובה נכונה ואין נקודות. בסוף יוצגו התוצאות.</p>`;break;
-    case 'tf':h+=`<div class="tfbox"><div class="atile c1 ${s.correct?'on':''}" data-act="setTF" data-arg="1"><span class="shape">${SHAPES[1]}</span> נכון</div><div class="atile c0 ${!s.correct?'on':''}" data-act="setTF" data-arg="0"><span class="shape">${SHAPES[0]}</span> לא נכון</div></div><p class="hint">לחצו על התשובה הנכונה.</p>`;break;
+    case 'tf':h+=`<div class="tfbox"><div class="atile c1 ${s.correct?'on':''}" data-act="setTF" data-arg="1">נכון</div><div class="atile c0 ${!s.correct?'on':''}" data-act="setTF" data-arg="0">לא נכון</div></div><p class="hint">לחצו על התשובה הנכונה.</p>`;break;
     case 'slider':{const R=(s.max-s.min)||1,pc=v=>Math.max(0,Math.min(100,(v-s.min)/R*100));
       h+=`<div class="sprev"><b>השחקנים יזיזו מחוון ויבחרו מספר</b><div class="sbar"><div class="zone" style="left:${pc(s.correct-s.zero)}%;width:${pc(s.correct+s.zero)-pc(s.correct-s.zero)}%"></div><div class="mark" style="left:${pc(s.correct)}%"></div></div><div class="ends"><span>${esc(s.min)}</span><span>התשובה: <b>${esc(s.correct)} ${esc(s.unit)}</b></span><span>${esc(s.max)}</span></div>
       <p class="hint">ניקוד מלא עד ±${esc(s.full)} מהתשובה; הניקוד יורד ככל שמתרחקים, ומעל ±${esc(s.zero)} – אפס. (הגדרות בצד)</p></div>`;break}
-    case 'type':h+=`<div class="listed">${s.accepted.map((a,i)=>`<div class="li"><span class="num">✓</span><input data-in="acc" data-i="${i}" value="${esc(a)}" placeholder="תשובה מתקבלת" maxlength="30">${s.accepted.length>1?`<button class="xbtn" style="color:#999" data-act="delAcc" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
-      ${s.accepted.length<6?`<p class="hint"><button class="btn light" data-act="addAcc">+ עוד נוסח מתקבל</button></p>`:''}<p class="hint">השחקנים יקלידו תשובה. ההשוואה מתעלמת מרווחים, ניקוד, גרשיים ואותיות גדולות/קטנות.</p>`;break;
+    case 'type':h+=accList(s);break;
+    case 'zoom':h+=zoomEd(s)+accList(s);break;
     case 'puzzle':h+=`<div class="listed">${s.items.map((a,i)=>`<div class="li"><span class="num">${i+1}</span><input data-in="item" data-i="${i}" value="${esc(a)}" placeholder="פריט ${i+1}" maxlength="40">${s.items.length>2?`<button class="xbtn" style="color:#999" data-act="delItem" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
       ${s.items.length<6?`<p class="hint"><button class="btn light" data-act="addItem">+ עוד פריט</button></p>`:''}<p class="hint">כתבו את הפריטים <b>בסדר הנכון</b>. השחקנים יקבלו אותם מעורבבים ויצטרכו לסדר.</p>`;break;
     case 'cloud':h+=`<p class="hint">השחקנים יקלידו מילה או ביטוי קצר, והתשובות יוצגו כענן מילים – מה שחוזר יותר מופיע גדול יותר. אין נקודות.</p>`;break;
@@ -157,7 +177,6 @@ function propsEditor(s){
 function settingsModal(q){const st=q.settings;return `<div class="modalbg" data-act="closeSettings"><div class="modal" onclick="event.stopPropagation()">
   <h2>הגדרות החידון</h2>
   <label>תיאור (רשות)</label><textarea rows="2" data-in="desc">${esc(q.desc)}</textarea>
-  <label class="cb"><input type="checkbox" data-ch="set" data-k="showText" ${st.showText?'checked':''}> להציג את נוסח התשובות גם בטלפונים</label>
   <label class="cb"><input type="checkbox" data-ch="set" data-k="randomize" ${st.randomize?'checked':''}> לערבב את סדר התשובות בכל שאלה</label>
   <label class="cb"><input type="checkbox" data-ch="set" data-k="streak" ${st.streak?'checked':''}> בונוס רצף: +100 על כל תשובה נכונה ברצף (מהשנייה ואילך)</label>
   <p class="hint" style="text-align:right">הניקוד: תשובה נכונה מקבלת בין 50% ל-100% מהנקודות – ככל שעונים מהר יותר, מקבלים יותר.</p>
@@ -185,7 +204,7 @@ A.addItem=()=>{cs().items.push('');persist();renderEditor()};
 A.delItem=i=>{cs().items.splice(+i,1);persist();renderEditor()};
 A.setTF=v=>{cs().correct=v==='1';persist();renderEditor()};
 A.rmImg=(a,el,e)=>{e.stopPropagation();cs().img='';persist();renderEditor()};
-C.img=el=>{const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cs().img=c.toDataURL('image/jpeg',.82);if(saveQuizzes())renderEditor()};im.onerror=()=>toast('לא הצלחתי לקרוא את התמונה');im.src=fr.result};fr.readAsDataURL(f)};
+C.img=el=>{const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const zm=cs().type==='zoom';const m=zm?2000:900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cs().img=c.toDataURL('image/jpeg',zm?.85:.82);if(zm){const s=cs();s.iw=c.width;s.ih=c.height;const w=.2,h=Math.min(.9,.2*c.width/c.height);s.crop={x:.4,y:Math.max(0,.5-h/2),w,h}}if(saveQuizzes())renderEditor()};im.onerror=()=>toast('לא הצלחתי לקרוא את התמונה');im.src=fr.result};fr.readAsDataURL(f)};
 C.type=el=>{const q=cq();q.slides[sel]=convertSlide(cs(),el.value);persist();renderEditor()};
 C.time=el=>{cs().time=+el.value;persist()};
 C.points=el=>{cs().points=+el.value;persist()};
@@ -194,6 +213,7 @@ C.unit=el=>{cs().unit=el.value;persist();renderEditor()};
 C.set=el=>{cq().settings[el.dataset.k]=el.checked;persist()};
 A.moveS=d=>{const sl=cq().slides,j=sel+(+d);if(j<0||j>=sl.length)return;[sl[sel],sl[j]]=[sl[j],sl[sel]];sel=j;persist();renderEditor()};
 A.dupS=()=>{const n=clone(cs());n.id=uid();cq().slides.splice(sel+1,0,n);sel++;persist();renderEditor()};
+A.delThumb=(i,el,e)=>{e.stopPropagation();const sl=cq().slides;i=+i;if(!confirm('למחוק את שקופית '+(i+1)+'?'))return;sl.splice(i,1);if(sel>=i&&sel>0)sel--;sel=Math.max(0,Math.min(sel,sl.length-1));persist();renderEditor()};
 A.delS=()=>{const sl=cq().slides;if(!confirm('למחוק את השקופית?'))return;sl.splice(sel,1);sel=Math.max(0,Math.min(sel,sl.length-1));persist();renderEditor()};
 
 /* ============ HOST ============ */
@@ -202,7 +222,7 @@ function prepQuiz(q){
   out.slides=out.slides.filter(s=>{
     if(s.type==='quiz'||s.type==='poll'){s.answers=s.answers.filter(a=>String(a.t).trim());if(s.answers.length<2){problems.push(s);return false}}
     if(s.type==='quiz'&&!s.answers.some(a=>a.c)){problems.push(s);return false}
-    if(s.type==='type'){s.accepted=s.accepted.filter(a=>norm(a));if(!s.accepted.length){problems.push(s);return false}}
+    if(s.type==='type'||s.type==='zoom'){s.accepted=s.accepted.filter(a=>norm(a));if(!s.accepted.length||(s.type==='zoom'&&!safeImg(s.img))){problems.push(s);return false}}
     if(s.type==='puzzle'){s.items=s.items.filter(a=>String(a).trim());if(s.items.length<2){problems.push(s);return false}}
     return true});
   return {quiz:out,problems};
@@ -282,8 +302,8 @@ function sendState(pl){
 function qMsg(){
   const s=curS(),st=H.quiz.settings;
   const m={t:'q',idx:H.idx,num:qNum(),n:H.qTotal,type:s.type,q:s.q,time:s.time,remain:Math.max(0,s.time-(performance.now()-H.qStart)/1000)};
-  if(s.type==='quiz'||s.type==='poll'){m.choices=H.disp.map(k=>st.showText?s.answers[k].t:'');m.multi=s.type==='quiz'&&s.answers.filter(a=>a.c).length>1}
-  if(s.type==='tf')m.choices=st.showText?['נכון','לא נכון']:['',''];
+  if(s.type==='quiz'||s.type==='poll'){m.choices=H.disp.map(k=>s.answers[k].t);m.multi=s.type==='quiz'&&s.answers.filter(a=>a.c).length>1}
+  if(s.type==='tf')m.choices=['נכון','לא נכון'];
   if(s.type==='slider')Object.assign(m,{min:s.min,max:s.max,step:s.step||1,unit:s.unit});
   if(s.type==='puzzle')m.items=H.items.map(i=>({i,t:s.items[i]}));
   return m;
@@ -322,7 +342,7 @@ function grade(s,a){
     case 'slider':{const v=+a.v;if(!isFinite(v))return {ok:false,pts:0};const d=Math.abs(v-s.correct);const full=+s.full||0,zero=Math.max(full,+s.zero||0);
       let acc=d<=full?1:(zero>full&&d<zero?1-(d-full)/(zero-full):0);
       return {ok:acc>0,pts:Math.round(P*acc*(.75+.25*((sp-.5)*2))),acc}}
-    case 'type':{const ok=s.accepted.some(x=>norm(x)===norm(a.v));return {ok,pts:ok?Math.round(P*sp):0}}
+    case 'type':case 'zoom':{const ok=s.accepted.some(x=>norm(x)===norm(a.v));return {ok,pts:ok?Math.round(P*sp):0}}
     case 'puzzle':{const v=Array.isArray(a.v)?a.v:[];const ok=v.length===s.items.length&&v.every((x,k)=>x===k);return {ok,pts:ok?Math.round(P*sp):0}}
   }
   return {ok:null,pts:0};
@@ -334,7 +354,7 @@ function closeQuestion(){
   const dist={answers:H.answers};
   if(['quiz','poll','tf'].includes(s.type)){const n=s.type==='tf'?2:s.answers.length;dist.counts=new Array(n).fill(0);
     Object.values(H.answers).forEach(a=>{(Array.isArray(a.v)?a.v:[a.v]).forEach(k=>{k=k|0;if(k>=0&&k<n)dist.counts[k]++})})}
-  if(s.type==='type'||s.type==='cloud'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:s.type==='type'&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
+  if(s.type==='type'||s.type==='cloud'||s.type==='zoom'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:(s.type==='type'||s.type==='zoom')&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
   if(s.type==='slider')dist.vals=Object.values(H.answers).map(a=>+a.v).filter(isFinite);
   if(s.type==='puzzle')dist.okCount=Object.values(H.answers).filter(a=>grade(s,a).ok).length;
   H.dist=dist;
@@ -374,7 +394,9 @@ A.csv=()=>{const r=ranked();const rows=[['מקום','כינוי','ניקוד','�
   const csv='\ufeff'+rows.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='תוצאות.csv';a.click()};
 A.toHome=()=>{stopHost();view='home';render()};
 function stopHost(){if(!H)return;clearTimers();clearInterval(H.hbI);broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});const h=H;window.H=null;setTimeout(()=>{try{h.mq&&h.mq.end()}catch(e){}},500)}
-function joinUrl(){return location.origin+location.pathname+'?code='+H.code}
+const PUBLIC_URL='https://hoshaya64-ops.github.io/hidonit/';
+function baseUrl(){return location.protocol==='https:'&&/github\.io$/.test(location.host)?location.origin+location.pathname:PUBLIC_URL}
+function joinUrl(){return baseUrl()+'?code='+H.code}
 function qrSvg(u){try{const q=qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:5,margin:1})}catch(e){return ''}}
 function renderHost(){
   const s=curS();let body='',next='';
@@ -396,7 +418,7 @@ function hostLobby(){
   if(H.status==='error')return `<div class="err"><h2>אין חיבור לשירות המשחק</h2><p>${typeof mqtt==='undefined'?'רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו את הדף.':'לא הצלחתי להתחבר. בדקו את החיבור לאינטרנט (ייתכן שהרשת חוסמת) ונסו שוב.'}</p><button class="btn primary" data-act="retryPeer">ניסיון חוזר</button></div>`;
   if(H.status!=='ready')return `<div class="center" style="padding-top:80px"><div class="spin"></div><h2>פותח חדר משחק…</h2></div>`;
   const u=joinUrl(),ps=players();setTimeout(()=>ps.forEach(p=>H.seen.add(p.pid)),400);
-  return `<div class="lobby"><div class="joinbox"><div><div class="jl">נכנסים מהטלפון לכתובת:</div><div class="jurl">${esc(location.host+location.pathname)}</div><div class="jl">ומקלידים את קוד המשחק:</div><div class="jcode">${H.code}</div>
+  return `<div class="lobby"><div class="joinbox"><div><div class="jl">נכנסים מהטלפון לכתובת:</div><div class="jurl">${esc(baseUrl().replace(/^https:\/\//,''))}</div><div class="jl">ומקלידים את קוד המשחק:</div><div class="jcode">${H.code}</div>
    <button class="btn ghost" style="background:#efeaff;color:#2a1a5e;margin-top:12px" data-act="copyLink">🔗 העתקת קישור ישיר</button></div><div class="qr" title="סריקה מצטרפת ישירות">${qrSvg(u)}</div></div>
    <div class="lobbybar"><span class="cnt">👥 <span id="pcount">${online().length}</span> שחקנים</span><b style="font-size:1.6rem">${esc(H.quiz.title)}</b><button class="btn warn big" data-act="hostNext">התחלה ▶</button></div>
    <div class="players">${ps.length?ps.map(p=>`<div class="pchip ${p.online?'':'off'} ${H.seen.has(p.pid)?'':'new'}" data-act="kick" data-arg="${esc(p.pid)}" title="לחיצה להוצאה">${avatarHtml(p.av,'sm')}<span class="nm">${esc(p.name)}</span></div>`).join(''):'<div class="waiting">מחכים לשחקנים…</div>'}</div></div>`;
@@ -406,17 +428,16 @@ function hostQ(s,rev){
   let mid='',bottom='';
   if(!rev){
     const rem=Math.max(0,Math.ceil(s.time-(performance.now()-H.qStart)/1000));
-    mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
+    mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${s.type==='zoom'?cropHtml(s,'hcrop'):img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
   } else mid=`<div style="height:18px"></div>`;
   const texts=s.type==='tf'?['נכון','לא נכון']:(s.answers||[]).length?H.disp.map(k=>s.answers[k].t):[];
   const correctDisp=k=>s.type==='tf'?((k===0)===!!s.correct):(s.type==='quiz'&&s.answers[H.disp[k]].c);
   const colorOf=k=>s.type==='tf'?(k===0?1:0):k;
-  const shapeOf=k=>SHAPES[colorOf(k)];
-  if(['quiz','poll','tf'].includes(s.type)){
+    if(['quiz','poll','tf'].includes(s.type)){
     if(rev){const max=Math.max(1,...D.counts);
       bottom=`<div class="bars">${texts.map((t,k)=>`<div class="bar ${s.type!=='poll'&&!correctDisp(k)?'dim':''}"><div class="lab">${s.type!=='poll'&&correctDisp(k)?'✓ ':''}${D.counts[k]}</div><div class="fill c${colorOf(k)}" style="height:${D.counts[k]/max*100}%"></div></div>`).join('')}</div>`;
     }
-    bottom+=`<div class="htiles">${texts.map((t,k)=>`<div class="htile c${colorOf(k)} ${rev&&s.type!=='poll'&&!correctDisp(k)?'dim':''}"><span class="shape">${shapeOf(k)}</span><span>${esc(t)}</span>${rev&&s.type!=='poll'&&correctDisp(k)?'<span class="ok">✓</span>':''}</div>`).join('')}</div>`;
+    bottom+=`<div class="htiles">${texts.map((t,k)=>`<div class="htile c${colorOf(k)} ${rev&&s.type!=='poll'&&!correctDisp(k)?'dim':''}"><span>${esc(t)}</span>${rev&&s.type!=='poll'&&correctDisp(k)?'<span class="ok">✓</span>':''}</div>`).join('')}</div>`;
   }
   if(s.type==='slider'){
     if(!rev)bottom=`<div class="bigmsg">🎚️ בחרו מספר בין <b>${esc(s.min)}</b> ל-<b>${esc(s.max)}</b> ${esc(s.unit)}</div>`;
@@ -429,13 +450,17 @@ function hostQ(s,rev){
     if(!rev)bottom=`<div class="bigmsg">⌨️ הקלידו את התשובה בטלפון</div>`;
     else bottom=`<div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,30).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div>`;
   }
+  if(s.type==='zoom'){
+    if(!rev)bottom=`<div class="bigmsg">🔍 מה רואים כאן? הקלידו בטלפון</div>`;
+    else bottom=`<div class="zrev">${zoomFull(s,'big')}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,20).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div></div></div>`;
+  }
   if(s.type==='cloud'){
     if(!rev)bottom=`<div class="bigmsg">☁️ כתבו את התשובה בטלפון</div>`;
     else{const mx=Math.max(1,...D.words.map(w=>w.c));bottom=`<div class="cloud">${D.words.length?shuffle(D.words.slice(0,60)).map((w,k)=>`<span style="font-size:${1+w.c/mx*3.2}rem;color:${['#ffb400','#fff','#00e0c4','#ff8fa3','#b9a8ff','#7fd3ff'][k%6]}">${esc(w.t)}</span>`).join(''):'<span>אין תשובות</span>'}</div>`}
   }
   if(s.type==='puzzle'){
     const order=rev?s.items.map((_,k)=>k):H.items;
-    bottom=`${rev?`<div class="bigmsg">✓ ${D.okCount} סידרו נכון</div>`:''}<div class="pzl">${order.map((k,j)=>`<div class="c${k%6}"><span class="shape">${rev?j+1:SHAPES[k%6]}</span>${esc(s.items[k])}</div>`).join('')}</div>`;
+    bottom=`${rev?`<div class="bigmsg">✓ ${D.okCount} סידרו נכון</div>`:''}<div class="pzl">${order.map((k,j)=>`<div class="c${k%6}">${rev?`<span class="shape">${j+1}</span>`:''}${esc(s.items[k])}</div>`).join('')}</div>`;
   }
   return `<div class="qtext">${esc(s.q)}</div>${mid}${bottom}`;
 }
@@ -450,7 +475,7 @@ function hostPodium(){const r=ranked();const pod=(p,c)=>p?`<div class="pod ${c}"
 function startPlayer(code){
   let saved={};try{saved=JSON.parse(localStorage.getItem('hidonit.me')||'{}')}catch(e){}
   let pid=sessionStorage.getItem('hidonit.pid');if(!pid){pid=uid()+uid();sessionStorage.setItem('hidonit.pid',pid)}
-  P={phase:code?'profile':'code',code:code||'',pid,mq:null,name:saved.name||'',av:saved.av||{bg:Math.floor(Math.random()*AV_BG.length),f:Math.floor(Math.random()*AV_FACE.length),h:0},score:0,q:null,res:null,lost:false,peer:null,conn:null,picks:[],order:[],sval:0,err:''};
+  P={phase:code?'profile':'code',code:code||'',pid,mq:null,name:saved.name||'',av:Object.assign({bg:Math.floor(Math.random()*AV_BG.length),f:Math.floor(Math.random()*AV_FACE.length)},saved.av||{},{h:0}),score:0,q:null,res:null,lost:false,peer:null,conn:null,picks:[],order:[],sval:0,err:''};
   view='player';render();
 }
 function renderPlayer(){
@@ -458,10 +483,9 @@ function renderPlayer(){
   switch(P.phase){
     case 'code':b=`<div class="center"><div class="logo">חידונית<span>✦</span></div><div class="card"><input class="big-in" id="codeIn" inputmode="numeric" maxlength="6" placeholder="קוד משחק" value="${esc(P.code)}" autofocus><button class="btn primary big w100" data-act="pCode" data-enter>המשך</button>${P.err?`<p style="color:#d63031;font-weight:700">${esc(P.err)}</p>`:''}</div><button class="btn ghost" data-act="pHome">→ ליצירת חידון</button></div>`;break;
     case 'profile':b=`<div class="center"><div style="margin-top:24px">${avatarHtml(P.av,'xl')}</div><div class="card">
-      <input class="big-in" id="nameIn" maxlength="16" placeholder="הכינוי שלך" value="${esc(P.name)}">
-      <div class="optlabel">צבע</div><div class="opts">${AV_BG.map((c,i)=>`<button class="opt ${P.av.bg===i?'on':''}" style="background:${c}" data-act="pAv" data-arg="bg:${i}"></button>`).join('')}</div>
-      <div class="optlabel">דמות</div><div class="opts">${AV_FACE.map((f,i)=>`<button class="opt ${P.av.f===i?'on':''}" data-act="pAv" data-arg="f:${i}">${f}</button>`).join('')}</div>
-      <div class="optlabel">כובע</div><div class="opts">${AV_HAT.map((h,i)=>`<button class="opt ${P.av.h===i?'on':''}" data-act="pAv" data-arg="h:${i}">${h||'✕'}</button>`).join('')}</div>
+      <input class="big-in" id="nameIn" maxlength="16" placeholder="השם שלך" value="${esc(P.name)}">
+      <div class="optlabel">צבע רקע</div><div class="opts">${AV_BG.map((c,i)=>`<button class="opt ${P.av.bg===i?'on':''}" style="background:${c}" data-act="pAv" data-arg="bg:${i}"></button>`).join('')}</div>
+      <div class="optlabel">חיה</div><div class="opts">${AV_FACE.map((f,i)=>`<button class="opt ${P.av.f===i?'on':''}" data-act="pAv" data-arg="f:${i}">${f}</button>`).join('')}</div>
       <button class="btn warn big w100" data-act="pJoin" data-enter>כניסה למשחק!</button>${P.err?`<p style="color:#d63031;font-weight:700">${esc(P.err)}</p>`:''}</div></div>`;break;
     case 'connecting':b=`<div class="center"><div class="spin"></div><h2>מתחבר למשחק ${esc(P.code)}…</h2></div>`;break;
     case 'lobby':b=`<div class="center">${avatarHtml(P.av,'xl')}<h1>${esc(P.name)}</h1><h2>אתם בפנים! 🎉</h2><p>רואים את השם שלכם על המסך?<br>מחכים שהמנחה יתחיל…</p></div>`;break;
@@ -487,7 +511,7 @@ function renderPlayer(){
 function playerQ(q){
   let h=`<div class="ptime"><div id="ptb" style="width:100%"></div></div><div class="pq">${esc(q.q)}</div>`;
   if(['quiz','poll','tf'].includes(q.type)){const n=q.choices.length;
-    h+=`<div class="ptiles ${n===2?'n2':''}">${q.choices.map((t,k)=>{const c=q.type==='tf'?(k===0?1:0):k;return `<button class="ptile c${c} ${P.picks.includes(k)?'sel':''}" data-act="pPick" data-arg="${k}"><span class="shape">${SHAPES[c]}</span>${t?`<span>${esc(t)}</span>`:''}</button>`}).join('')}</div>`;
+    h+=`<div class="ptiles ${n===2?'n2':''}">${q.choices.map((t,k)=>{const c=q.type==='tf'?(k===0?1:0):k;return `<button class="ptile c${c} ${P.picks.includes(k)?'sel':''}" data-act="pPick" data-arg="${k}"><span>${esc(t)}</span></button>`}).join('')}</div>`;
     if(q.multi)h+=`<p style="text-align:center;margin:8px 0 4px">אפשר לבחור כמה תשובות</p><button class="btn warn big w100" data-act="pMulti" ${P.picks.length?'':'disabled'}>שליחה</button>`;
   }
   if(q.type==='slider')h+=`<div class="center" style="justify-content:flex-start;gap:8px"><div class="sval"><span id="sval">${P.sval}</span> <small>${esc(q.unit||'')}</small></div>
@@ -495,7 +519,7 @@ function playerQ(q){
     <div class="sends" style="width:100%;margin:0"><span>${q.min}</span><span>${q.max}</span></div>
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
-  if(q.type==='type'||q.type==='cloud')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'התשובה שלכם'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
+  if(q.type==='type'||q.type==='cloud'||q.type==='zoom')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':q.type==='zoom'?'מה רואים בתמונה?':'התשובה שלכם'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
   if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
   return h;
 }
