@@ -151,6 +151,12 @@ button,input,select,textarea{font:inherit}
 .alist{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:1000px;margin:16px auto}
 .alist span{background:rgba(255,255,255,.15);padding:8px 14px;border-radius:10px;font-weight:700}
 .alist span.ok{background:#27ae60}
+.alist .wbtn{background:rgba(255,255,255,.15);color:#fff;border:2px solid transparent;padding:8px 14px;border-radius:10px;font:inherit;font-weight:400;cursor:pointer;opacity:.85}
+.alist .wbtn:hover{border-color:rgba(255,255,255,.5)}
+.alist .wbtn.sel{font-weight:900;opacity:1;border-color:#ffb400;background:rgba(255,180,0,.25)}
+.alist .wacc{background:#27ae60;color:#fff;padding:8px 16px;border-radius:10px;font-weight:800;box-shadow:0 3px 0 #1b7a43}
+.alist .whint{flex-basis:100%;text-align:center;font-size:.85rem;opacity:.6;margin-top:4px}
+.revaudio{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:50;width:min(480px,80vw);border-radius:30px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .cloud{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:center;align-items:center;max-width:1100px;margin:20px auto;padding:20px}
 .cloud span{font-weight:900;line-height:1.1}
 .pzl{display:grid;gap:10px;max-width:700px;margin:10px auto;width:100%}
@@ -251,6 +257,6 @@ button,input,select,textarea{font:inherit}
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

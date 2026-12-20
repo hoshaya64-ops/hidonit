@@ -40,6 +40,10 @@ const sfx={join:()=>beep(880,.09,'triangle'),tick:()=>beep(1100,.05,'square',.04
 /* ============ storage ============ */
 function loadQuizzes(){try{const v=JSON.parse(localStorage.getItem(LS));return Array.isArray(v)?v:null}catch(e){return null}}
 function saveQuizzes(){try{localStorage.setItem(LS,JSON.stringify(quizzes));return true}catch(e){toast('השמירה נכשלה – כנראה שהתמונות גדולות מדי. נסו למחוק תמונה או לייצא לקובץ.',5000);return false}}
+const IDB={db:null,open(){return this.db||(this.db=new Promise((r,j)=>{try{const q=indexedDB.open('hidonit',1);q.onupgradeneeded=()=>q.result.createObjectStore('songs');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)}catch(e){j(e)}}))},
+  async put(k,v){const d=await this.open();return new Promise((r,j)=>{const t=d.transaction('songs','readwrite');t.objectStore('songs').put(v,k);t.oncomplete=()=>r();t.onerror=()=>j(t.error)})},
+  async get(k){const d=await this.open();return new Promise((r,j)=>{const q=d.transaction('songs').objectStore('songs').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}};
+function blobUrl(b){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)})}
 let saveT=null;function persist(){clearTimeout(saveT);saveT=setTimeout(saveQuizzes,300)}
 
 function newSlide(type){
@@ -105,8 +109,8 @@ A.newQuiz=()=>{quizzes.unshift({id:uid(),title:'',desc:'',settings:{randomize:fa
 A.edit=i=>openEditor(+i);
 A.dupQuiz=i=>{const q=clone(quizzes[+i]);q.id=uid();q.title=(q.title||'ללא שם')+' (עותק)';quizzes.splice(+i+1,0,q);saveQuizzes();render()};
 A.delQuiz=i=>{if(confirm('למחוק את החידון "'+(quizzes[+i].title||'ללא שם')+'"? אי אפשר לבטל.')){quizzes.splice(+i,1);saveQuizzes();render()}};
-A.exportQuiz=i=>{const q=quizzes[+i];const b=new Blob([JSON.stringify(q,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=((q.title||'quiz').replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'quiz')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
-C.importQuiz=el=>{const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const q=JSON.parse(r.result);if(!q||!Array.isArray(q.slides))throw 0;q.slides=q.slides.filter(s=>s&&TYPES[s.type]).map(s=>Object.assign(newSlide(s.type),s,{id:uid()}));q.id=uid();q.settings=Object.assign({randomize:false,showText:true,streak:false},q.settings||{});quizzes.unshift(q);saveQuizzes();render();toast('החידון יובא')}catch(e){toast('הקובץ אינו חידון תקין')}};r.readAsText(f)};
+A.exportQuiz=async i=>{const q=clone(quizzes[+i]);for(const x of q.slides){if(x.type==='song'&&x.fullKey){try{const b=await IDB.get(x.fullKey);if(b)x.fullData=await blobUrl(b)}catch(e){}}}const b=new Blob([JSON.stringify(q,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=((q.title||'quiz').replace(/[^\p{L}\p{N} _-]+/gu,'').trim()||'quiz')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+C.importQuiz=el=>{const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const q=JSON.parse(r.result);if(!q||!Array.isArray(q.slides))throw 0;q.slides=q.slides.filter(s=>s&&TYPES[s.type]).map(s=>Object.assign(newSlide(s.type),s,{id:uid()}));q.slides.forEach(x=>{if(x.fullData){const d=x.fullData,k='f'+uid();delete x.fullData;if(/^data:audio\//.test(d)){x.fullKey=k;fetch(d).then(r=>r.blob()).then(b=>IDB.put(k,b)).catch(()=>{})}else delete x.fullKey}});q.id=uid();q.settings=Object.assign({randomize:false,showText:true,streak:false},q.settings||{});quizzes.unshift(q);saveQuizzes();render();toast('החידון יובא')}catch(e){toast('הקובץ אינו חידון תקין')}};r.readAsText(f)};
 A.host=i=>startHost(+i);
 A.goJoin=()=>{startPlayer('')};
 
@@ -161,7 +165,7 @@ function songEd(s){
       <div><label>&nbsp;</label><button class="btn light" data-act="songHere">⏱ מהמיקום בנגן</button></div></div>
       <button class="btn warn" data-act="songCut" id="cutBtn">✂️ חיתוך ושמירת הקטע</button><div class="hint" id="cutMsg">החיתוך לוקח בערך כאורך הקטע.</div>`;
     else if(!safeAudio(s.clip))h+=`<p class="hint">בחרו קובץ, קבעו מאיזו שנייה ולכמה זמן – ונשמור רק את הקטע הזה.</p>`;
-    if(safeAudio(s.clip))h+=`<div class="clipok">✅ קטע שמור (${esc(s.len)} שניות מתוך השנייה ${esc(s.start)}):<audio controls src="${esc(s.clip)}"></audio></div>`;
+    if(safeAudio(s.clip))h+=`<div class="clipok">✅ קטע שמור (${esc(s.len)} שניות מתוך השנייה ${esc(s.start)}):<audio controls src="${esc(s.clip)}"></audio></div>`+(s.fullKey?`<div class="hint">🎶 גם השיר המלא נשמר – בחשיפת התשובה הוא ימשיך להתנגן מהנקודה שבה נעצר.</div>`:`<div class="hint">כדי שבחשיפת התשובה השיר המלא ימשיך להתנגן – בחרו שוב את הקובץ ולחצו "חיתוך".</div>`);
   } else {
     const yt=ytId(s.url);
     h+=`<input class="urlin" data-in="songUrl" value="${esc(s.url)}" placeholder="הדביקו קישור ליוטיוב או לקובץ MP3" dir="ltr">
@@ -188,7 +192,7 @@ A.songCut=async()=>{const s=cs();if(!songFile)return;const btn=document.getEleme
       const blob=new Blob(chunks,{type:mt.split(';')[0]});url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
       url=url.replace(/^data:audio\/[^;,]+/,'data:'+mt.split(';')[0]);}
     else{msg.textContent='מכין את הקטע…';const sr=16000,n=Math.floor(len*sr);const off=new OfflineAudioContext(1,n,sr);const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start(0,start,len);const out=await off.startRendering();url=wavUrl(out.getChannelData(0),sr)}
-    ac.close&&ac.close();s.clip=url;s.clipName=songFile.name;
+    ac.close&&ac.close();s.clip=url;s.clipName=songFile.name;try{const k='f'+uid();await IDB.put(k,songFile);s.fullKey=k}catch(e){console.warn(e);delete s.fullKey}
     if(saveQuizzes()){toast('הקטע נשמר');renderEditor()}else{s.clip='';}
   }catch(e){console.error(e);msg.textContent='לא הצלחתי לקרוא את הקובץ. נסו קובץ MP3 אחר.';btn.disabled=false}};
 function wavUrl(f,sr){const b=new ArrayBuffer(44+f.length*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
@@ -287,7 +291,8 @@ function startHost(i){
   const {quiz,problems}=prepQuiz(quizzes[i]);
   if(!quiz.slides.length){toast('אין בחידון שקופיות תקינות להפעלה');return}
   if(problems.length&&!confirm(problems.length+' שקופיות לא מלאות (חסרות תשובות או תשובה נכונה) ידולגו. להמשיך?'))return;
-  window.H={quiz,code:'',mq:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i};
+  window.H={quiz,code:'',mq:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i,full:{},songPos:0,pickW:null};
+  quiz.slides.forEach(x=>{if(x.type==='song'&&x.src==='file'&&x.fullKey)IDB.get(x.fullKey).then(b=>{if(b&&window.H)H.full[x.id]=URL.createObjectURL(b)}).catch(()=>{})});
   H.qTotal=quiz.slides.filter(s=>!isInfo(s)).length;
   view='host';hostPeer();render();
 }
@@ -415,26 +420,31 @@ function closeQuestion(){
   const dist={answers:H.answers};
   if(['quiz','poll','tf'].includes(s.type)){const n=s.type==='tf'?2:s.answers.length;dist.counts=new Array(n).fill(0);
     Object.values(H.answers).forEach(a=>{(Array.isArray(a.v)?a.v:[a.v]).forEach(k=>{k=k|0;if(k>=0&&k<n)dist.counts[k]++})})}
-  if(s.type==='type'||s.type==='cloud'||s.type==='zoom'||s.type==='song'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:(s.type==='type'||s.type==='zoom'||s.type==='song')&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
+  if(s.type==='type'||s.type==='cloud'||s.type==='zoom'||s.type==='song'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,k,ok:(s.type==='type'||s.type==='zoom'||s.type==='song')&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
   if(s.type==='slider')dist.vals=Object.values(H.answers).map(a=>+a.v).filter(isFinite);
   if(s.type==='puzzle')dist.okCount=Object.values(H.answers).filter(a=>grade(s,a).ok).length;
   H.dist=dist;
   const scored=SCORED.includes(s.type);
   players().forEach(p=>{
     if(!scored){p.last={t:'res',idx:H.idx,poll:true,answered:!!H.answers[p.pid],score:p.score};return}
-    const g=grade(s,H.answers[p.pid]);let bonus=0;
+    p.prevStreak=p.streak;const g=grade(s,H.answers[p.pid]);let bonus=0;
     if(g.ok){p.streak++;p.correct++;if(H.quiz.settings.streak&&p.streak>=2&&s.points>0)bonus=100}else p.streak=0;
     p.score+=g.pts+bonus;p.lastPts=g.pts+bonus;
     p.last={t:'res',idx:H.idx,ok:g.ok,none:!!g.none,pts:g.pts+bonus,bonus,score:p.score,streak:p.streak};
   });
   if(scored){const r=ranked();r.forEach((p,k)=>{p.last.rank=k+1;p.last.total=r.length;const above=r[k-1];if(above)p.last.behind={name:above.name,by:above.score-p.score}})}
   players().forEach(p=>send(p,p.last));
-  stopSong();H.phase='reveal';sfx.gong();render();
-  if(curS().type==='song'&&ytId(curS().url))setTimeout(()=>{const f=document.getElementById('ytReveal');if(f)f.src=`https://www.youtube.com/embed/${ytId(curS().url)}?start=${Math.floor(curS().start)}&autoplay=1`},300);
+  stopSong();H.phase='reveal';H.pickW=null;sfx.gong();render();
+  if(s.type==='song')setTimeout(()=>revealSong(s),300);
 }
+function revealSong(s){const pos=Math.max(0,H.songPos||0);
+  if(s.src==='link'&&ytId(s.url)){const f=document.getElementById('ytReveal');if(f)f.src=`https://www.youtube.com/embed/${ytId(s.url)}?start=${Math.floor(pos)}&autoplay=1`;return}
+  const src=s.src==='file'?H.full[s.id]:httpsUrl(s.url);if(!src)return;
+  const a=document.createElement('audio');a.controls=true;a.className='revaudio';a.src=src;document.body.appendChild(a);songEl=a;
+  a.addEventListener('loadedmetadata',()=>{try{a.currentTime=Math.min(pos,Math.max(0,a.duration-1))}catch(e){}a.play().catch(()=>toast('לחצו ▶ בנגן כדי להשמיע את השיר המלא'))},{once:true})}
 let songEl=null,songStopT=null;
-function stopSong(){clearTimeout(songStopT);if(songEl){try{songEl.pause&&songEl.pause()}catch(e){}if(songEl.remove)songEl.remove();songEl=null}const y=document.getElementById('ytHidden');if(y)y.remove()}
-function playSong(s){stopSong();const yt=s.src==='link'&&ytId(s.url);
+let songQ=null;function stopSong(){clearTimeout(songStopT);if(songQ&&window.H){const s=songQ.s;let pos;if(songQ.yt||!songEl||!songEl.tagName||songEl.tagName!=='AUDIO')pos=(+s.start||0)+Math.min(+s.len||15,(Date.now()-songQ.t0)/1000);else pos=(s.src==='file'?(+s.start||0):0)+(songEl.currentTime||0);H.songPos=pos}songQ=null;if(songEl){try{songEl.pause&&songEl.pause()}catch(e){}if(songEl.remove)songEl.remove();songEl=null}const y=document.getElementById('ytHidden');if(y)y.remove()}
+function playSong(s){stopSong();const yt=s.src==='link'&&ytId(s.url);songQ={s,yt:!!yt,t0:Date.now()};if(window.H)H.songPos=+s.start||0;
   if(yt){const f=document.createElement('iframe');f.id='ytHidden';f.allow='autoplay; encrypted-media';f.style.cssText='position:fixed;left:-3000px;top:0;width:320px;height:180px;border:0';
     f.src=`https://www.youtube.com/embed/${yt}?start=${Math.floor(s.start)}&end=${Math.floor(s.start+s.len)}&autoplay=1&controls=0`;document.body.appendChild(f);songEl=f;return}
   const a=new Audio();a.src=s.src==='file'?safeAudio(s.clip):httpsUrl(s.url);songEl=a;
@@ -522,15 +532,15 @@ function hostQ(s,rev){
   }
   if(s.type==='type'){
     if(!rev)bottom=`<div class="bigmsg">⌨️ הקלידו את התשובה בטלפון</div>`;
-    else bottom=`<div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,30).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div>`;
+    else bottom=`<div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div>${wordsHtml(s,D)}`;
   }
   if(s.type==='song'){
     if(!rev)bottom=`<div class="bigmsg">🎵 איזה שיר זה? הקלידו בטלפון</div>`;
-    else bottom=`<div class="zrev">${ytId(s.url)&&s.src==='link'?`<iframe id="ytReveal" class="ytrev" allow="autoplay; encrypted-media"></iframe>`:''}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,20).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div></div></div>`;
+    else bottom=`<div class="zrev">${ytId(s.url)&&s.src==='link'?`<iframe id="ytReveal" class="ytrev" allow="autoplay; encrypted-media"></iframe>`:''}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div>${wordsHtml(s,D)}</div></div>`;
   }
   if(s.type==='zoom'){
     if(!rev)bottom=`<div class="bigmsg">🔍 מה רואים כאן? הקלידו בטלפון</div>`;
-    else bottom=`<div class="zrev">${zoomFull(s,'big')}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,20).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div></div></div>`;
+    else bottom=`<div class="zrev">${zoomFull(s,'big')}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div>${wordsHtml(s,D)}</div></div>`;
   }
   if(s.type==='cloud'){
     if(!rev)bottom=`<div class="bigmsg">☁️ כתבו את התשובה בטלפון</div>`;
@@ -542,6 +552,19 @@ function hostQ(s,rev){
   }
   return `<div class="qtext">${esc(s.q)}</div>${mid}${bottom}`;
 }
+function wordsHtml(s,D){const can=H.phase==='reveal'&&['type','zoom','song'].includes(s.type);
+  return `<div class="alist" id="alist">${D.words.slice(0,60).map((w,i)=>w.ok||!can?`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`:`<button class="wbtn ${H.pickW===i?'sel':''}" data-act="pickW" data-arg="${i}" title="לחיצה לבחירה">${esc(w.t)} ×${w.c}</button>${H.pickW===i?`<button class="btn ok wacc" data-act="acceptW">✓ אשר את התשובה</button>`:''}`).join('')}${can&&D.words.some(w=>!w.ok)?'<div class="whint">לחיצה על תשובה שלא התקבלה ← "אשר את התשובה" כדי לקבל אותה</div>':''}</div>`}
+function refreshWords(){const el=document.getElementById('alist');if(el&&H&&H.dist)el.outerHTML=wordsHtml(curS(),H.dist)}
+A.pickW=i=>{if(!H||H.phase!=='reveal')return;i=+i;H.pickW=H.pickW===i?null:i;refreshWords()};
+A.acceptW=()=>{if(!H||H.phase!=='reveal')return;const s=curS(),D=H.dist,w=D&&D.words[H.pickW];if(!w||w.ok)return;
+  s.accepted.push(w.t);w.ok=true;H.pickW=null;
+  const oq=quizzes[H.returnIdx],os=oq&&oq.slides.find(x=>x.id===s.id);if(os&&Array.isArray(os.accepted)&&!os.accepted.some(x=>norm(x)===w.k)){os.accepted.push(w.t);persist()}
+  let n=0;players().forEach(p=>{const a=H.answers[p.pid];if(!a||norm(a.v)!==w.k||(p.last&&p.last.ok))return;const g=grade(s,a);if(!g.ok)return;n++;
+    p.streak=(p.prevStreak||0)+1;p.correct++;const bonus=(H.quiz.settings.streak&&p.streak>=2&&s.points>0)?100:0;
+    p.score+=g.pts+bonus;p.lastPts=g.pts+bonus;p.last=Object.assign({},p.last,{t:'res',idx:H.idx,ok:true,none:false,pts:g.pts+bonus,bonus,score:p.score,streak:p.streak})});
+  const r=ranked();r.forEach((p,k)=>{if(!p.last)return;p.last.rank=k+1;p.last.total=r.length;const above=r[k-1];p.last.behind=above?{name:above.name,by:above.score-p.score}:undefined});
+  players().forEach(p=>p.last&&send(p,p.last));
+  refreshWords();toast(`"${w.t}" אושרה${n?' – '+n+(n>1?' שחקנים קיבלו':' שחקן קיבל')+' ניקוד':''}`)};
 function hostBoard(){const r=ranked().slice(0,5);
   return `<div class="board"><h1>🏆 טבלת הניקוד</h1>${r.map((p,k)=>`<div class="brow" style="animation-delay:${k*.08}s"><span class="rk">${k+1}</span>${avatarHtml(p.av,'xs')}<span class="nm">${esc(p.name)}</span>${p.streak>=2?`<span class="st">🔥${p.streak}</span>`:''}<span>${p.score}</span></div>`).join('')||'<p class="bigmsg">אין שחקנים</p>'}</div>`}
 function hostPodium(){const r=ranked();const pod=(p,c)=>p?`<div class="pod ${c}">${avatarHtml(p.av,'xl')}<div class="nm">${esc(p.name)}</div><div class="sc">${p.score} נק׳</div><div class="blk">${c[1]}</div></div>`:`<div class="pod ${c}"></div>`;
@@ -598,7 +621,7 @@ function playerQ(q){
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
   if(q.type==='zoom'&&safeImg(q.img))h+=`<img class="pcrop" src="${esc(q.img)}" alt="">`;
-  if(q.type==='song')h+=`<div class="psong">🎵 הקשיבו לשיר…</div>`;
+  if(q.type==='song')h+=`<div class="psong">🎵 הקשיבו לשיר במסך הראשי…</div>`;
   if(q.type==='type'||q.type==='cloud'||q.type==='zoom'||q.type==='song')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
   if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
   return h;
