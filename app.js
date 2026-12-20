@@ -15,9 +15,15 @@ const TYPES={
   poll:{name:'סקר',icon:'📊'},
   cloud:{name:'ענן מילים',icon:'☁️'},
   zoom:{name:'תקריב',icon:'🔍'},
+  song:{name:'זיהוי שיר',icon:'🎵'},
+  title:{name:'שקופית כותרת',icon:'📌'},
   slide:{name:'שקופית מידע',icon:'🖼️'}
 };
-const SCORED=['quiz','tf','slider','type','puzzle','zoom'];
+const SCORED=['quiz','tf','slider','type','puzzle','zoom','song'];
+const isInfo=s=>s&&(s.type==='slide'||s.type==='title');
+const safeAudio=s=>typeof s==='string'&&/^data:audio\/[\w.+-]+(;[^,;]*)*;base64,/.test(s)?s:'';
+function ytId(u){const m=String(u||'').match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/);return m?m[1]:''}
+function httpsUrl(u){return /^https:\/\/[^\s"'<>]+$/.test(String(u||''))?String(u):''}
 const AV_BG=['#ff5c7a','#00a896','#f0a500','#7b61ff','#2d9cdb','#ff7d36','#27ae60','#e84393','#34495e','#8d6e63','#c0ca33','#ffffff'];
 const AV_FACE=['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🦉','🦄','🐺','🐗','🐴','🐲','🐻‍❄️'];
 const AV_HAT=[''];
@@ -47,6 +53,8 @@ function newSlide(type){
   if(type==='cloud'){s.points=0;s.time=30}
   if(type==='zoom'){s.accepted=[''];s.time=30;s.crop={x:.4,y:.4,w:.2,h:.2};s.iw=1;s.ih=1}
   if(type==='slide'){s.points=0;s.time=0;s.body=''}
+  if(type==='title'){s.points=0;s.time=0;s.body=''}
+  if(type==='song'){s.q='איזה שיר זה?';s.accepted=[''];s.time=30;s.src='file';s.clip='';s.url='';s.start=0;s.len=15}
   return s;
 }
 function convertSlide(s,type){const n=newSlide(type);n.id=s.id;n.q=s.q;n.img=s.img;
@@ -142,10 +150,55 @@ function bindZoom(){const el=document.getElementById('zoomsel');if(!el)return;co
   box.addEventListener('pointermove',e=>{if(!st)return;const p=pos(e);c={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y)};Object.assign(r.style,{left:c.x*100+'%',top:c.y*100+'%',width:c.w*100+'%',height:c.h*100+'%'})});
   const end=()=>{if(!st)return;st=null;if(c&&c.w>.01&&c.h>.01){cs().crop=c;persist()}renderEditor()};
   box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end)}
+let songFile=null,songFileFor='',songObjUrl='';
+function songEd(s){
+  let h=`<div class="songbox"><div class="srcsw"><button class="btn ${s.src==='file'?'primary':'light'}" data-act="songSrc" data-arg="file">📁 קובץ שמע</button><button class="btn ${s.src==='link'?'primary':'light'}" data-act="songSrc" data-arg="link">🔗 קישור (יוטיוב / MP3)</button></div>`;
+  if(s.src==='file'){
+    const have=songFile&&songFileFor===s.id;
+    h+=`<label class="btn light">${have?'החלפת קובץ':'בחירת קובץ שיר (MP3 וכו׳)'}<input type="file" accept="audio/*" hidden data-ch="songFile"></label>`;
+    if(have)h+=`<div class="hint">${esc(songFile.name)}</div><audio id="songFull" controls src="${esc(songObjUrl)}"></audio>
+      <div class="row3"><div><label>מתחילים בשנייה</label><input type="number" min="0" step="0.5" data-ch="songNum" data-k="start" value="${esc(s.start)}"></div><div><label>אורך הקטע (שניות)</label><input type="number" min="3" max="40" step="1" data-ch="songNum" data-k="len" value="${esc(s.len)}"></div>
+      <div><label>&nbsp;</label><button class="btn light" data-act="songHere">⏱ מהמיקום בנגן</button></div></div>
+      <button class="btn warn" data-act="songCut" id="cutBtn">✂️ חיתוך ושמירת הקטע</button><div class="hint" id="cutMsg">החיתוך לוקח בערך כאורך הקטע.</div>`;
+    else if(!safeAudio(s.clip))h+=`<p class="hint">בחרו קובץ, קבעו מאיזו שנייה ולכמה זמן – ונשמור רק את הקטע הזה.</p>`;
+    if(safeAudio(s.clip))h+=`<div class="clipok">✅ קטע שמור (${esc(s.len)} שניות מתוך השנייה ${esc(s.start)}):<audio controls src="${esc(s.clip)}"></audio></div>`;
+  } else {
+    const yt=ytId(s.url);
+    h+=`<input class="urlin" data-in="songUrl" value="${esc(s.url)}" placeholder="הדביקו קישור ליוטיוב או לקובץ MP3" dir="ltr">
+      <div class="row3"><div><label>מתחילים בשנייה</label><input type="number" min="0" step="1" data-ch="songNum" data-k="start" value="${esc(s.start)}"></div><div><label>אורך הקטע (שניות)</label><input type="number" min="3" max="60" step="1" data-ch="songNum" data-k="len" value="${esc(s.len)}"></div><div></div></div>`;
+    if(yt)h+=`<iframe class="ytprev" src="https://www.youtube.com/embed/${yt}?start=${Math.floor(s.start)}&end=${Math.floor(s.start+s.len)}" allow="autoplay; encrypted-media" allowfullscreen></iframe><p class="hint">ביוטיוב השיר יתנגן במחשב של המנחה בלי להציג את הסרטון. הסרטון עצמו ייחשף רק עם התשובה.</p>`;
+    else if(httpsUrl(s.url))h+=`<audio controls src="${esc(httpsUrl(s.url))}#t=${Number(s.start)||0}"></audio>`;
+    else if(s.url)h+=`<p class="hint" style="color:#d63031">הקישור לא מזוהה. צריך קישור יוטיוב או קישור https לקובץ שמע.</p>`;
+  }
+  return h+`</div><p class="hint">התשובות הנכונות (שם השיר / הזמר – כל נוסח שתרצו לקבל):</p>`;
+}
+A.songSrc=v=>{cs().src=v;persist();renderEditor()};
+C.songFile=el=>{const f=el.files[0];if(!f)return;if(songObjUrl)URL.revokeObjectURL(songObjUrl);songFile=f;songFileFor=cs().id;songObjUrl=URL.createObjectURL(f);renderEditor()};
+C.songNum=el=>{const s=cs();let v=parseFloat(el.value);if(!isFinite(v)||v<0)v=0;if(el.dataset.k==='len')v=Math.max(3,Math.min(60,v));s[el.dataset.k]=v;persist();renderEditor()};
+I.songUrl=el=>{cs().url=el.value.trim();persist();clearTimeout(I._su);I._su=setTimeout(renderEditor,700)};
+A.songHere=()=>{const a=document.getElementById('songFull');if(!a)return;cs().start=Math.round(a.currentTime*2)/2;persist();renderEditor()};
+A.songCut=async()=>{const s=cs();if(!songFile)return;const btn=document.getElementById('cutBtn'),msg=document.getElementById('cutMsg');btn.disabled=true;
+  try{msg.textContent='מפענח את הקובץ…';const ac=new(window.AudioContext||window.webkitAudioContext)();const buf=await ac.decodeAudioData(await songFile.arrayBuffer());
+    const start=Math.min(s.start,Math.max(0,buf.duration-1)),len=Math.min(s.len,buf.duration-start);
+    let url='';
+    const types=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));
+    if(mt){msg.textContent='מקליט את הקטע… ('+Math.round(len)+' שניות)';const dest=ac.createMediaStreamDestination();const src=ac.createBufferSource();src.buffer=buf;src.connect(dest);
+      const rec=new MediaRecorder(dest.stream,{mimeType:mt,audioBitsPerSecond:64000});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+      const done=new Promise(r=>rec.onstop=r);rec.start();src.start(0,start,len);src.onended=()=>setTimeout(()=>rec.stop(),150);await done;
+      const blob=new Blob(chunks,{type:mt.split(';')[0]});url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
+      url=url.replace(/^data:audio\/[^;,]+/,'data:'+mt.split(';')[0]);}
+    else{msg.textContent='מכין את הקטע…';const sr=16000,n=Math.floor(len*sr);const off=new OfflineAudioContext(1,n,sr);const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start(0,start,len);const out=await off.startRendering();url=wavUrl(out.getChannelData(0),sr)}
+    ac.close&&ac.close();s.clip=url;s.clipName=songFile.name;
+    if(saveQuizzes()){toast('הקטע נשמר');renderEditor()}else{s.clip='';}
+  }catch(e){console.error(e);msg.textContent='לא הצלחתי לקרוא את הקובץ. נסו קובץ MP3 אחר.';btn.disabled=false}};
+function wavUrl(f,sr){const b=new ArrayBuffer(44+f.length*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+f.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,f.length*2,true);
+  for(let i=0;i<f.length;i++){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,x<0?x*0x8000:x*0x7fff,true)}
+  let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return 'data:audio/wav;base64,'+btoa(s)}
 function slideEditor(s){
-  let h=`<textarea class="qinput" rows="2" data-in="q" placeholder="${s.type==='slide'?'כותרת השקופית':s.type==='zoom'?'למשל: מה רואים בתמונה?':'כתבו כאן את השאלה'}" maxlength="160">${esc(s.q)}</textarea>`;
+  let h=`<textarea class="qinput" rows="2" data-in="q" placeholder="${s.type==='title'?'הכותרת – למשל: סבב 2 – מוזיקה ישראלית':s.type==='slide'?'כותרת השקופית':s.type==='zoom'?'למשל: מה רואים בתמונה?':'כתבו כאן את השאלה'}" maxlength="160">${esc(s.q)}</textarea>`;
   const img=safeImg(s.img);
-  if(s.type!=='zoom')h+=`<label class="imgbox">${img?`<img src="${esc(img)}" alt=""><button class="btn icon rm" data-act="rmImg">✕ הסרה</button>`:'🖼️ לחצו להוספת תמונה'}<input type="file" accept="image/*" hidden data-ch="img"></label>`;
+  if(s.type!=='zoom'&&s.type!=='song')h+=`<label class="imgbox">${img?`<img src="${esc(img)}" alt=""><button class="btn icon rm" data-act="rmImg">✕ הסרה</button>`:'🖼️ לחצו להוספת תמונה'}<input type="file" accept="image/*" hidden data-ch="img"></label>`;
   switch(s.type){
     case 'quiz':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד תשובה</button></p>`:''}<p class="hint">סמנו ✓ ליד התשובה הנכונה. אפשר לסמן כמה – ואז השחקנים יוכלו לבחור כמה תשובות.</p>`;break;
     case 'poll':h+=`<div class="agrid">${s.answers.map((a,i)=>tileEd(a,i,s)).join('')}</div>${s.answers.length<6?`<p class="hint"><button class="btn light" data-act="addAns">+ עוד אפשרות</button></p>`:''}<p class="hint">סקר – אין תשובה נכונה ואין נקודות. בסוף יוצגו התוצאות.</p>`;break;
@@ -158,6 +211,8 @@ function slideEditor(s){
     case 'puzzle':h+=`<div class="listed">${s.items.map((a,i)=>`<div class="li"><span class="num">${i+1}</span><input data-in="item" data-i="${i}" value="${esc(a)}" placeholder="פריט ${i+1}" maxlength="40">${s.items.length>2?`<button class="xbtn" style="color:#999" data-act="delItem" data-arg="${i}">✕</button>`:''}</div>`).join('')}</div>
       ${s.items.length<6?`<p class="hint"><button class="btn light" data-act="addItem">+ עוד פריט</button></p>`:''}<p class="hint">כתבו את הפריטים <b>בסדר הנכון</b>. השחקנים יקבלו אותם מעורבבים ויצטרכו לסדר.</p>`;break;
     case 'cloud':h+=`<p class="hint">השחקנים יקלידו מילה או ביטוי קצר, והתשובות יוצגו כענן מילים – מה שחוזר יותר מופיע גדול יותר. אין נקודות.</p>`;break;
+    case 'title':h+=`<textarea class="bodyin" data-in="body" placeholder="כותרת משנה (רשות) – למשל: 5 שאלות על שירים מהאייטיז" style="min-height:70px">${esc(s.body)}</textarea><p class="hint">שקופית כותרת – מוצגת בגדול על המסך כדי לפתוח נושא או סבב חדש. בטלפונים תופיע הכותרת.</p>`;break;
+    case 'song':h+=songEd(s)+accList(s);break;
     case 'slide':h+=`<textarea class="bodyin" data-in="body" placeholder="טקסט השקופית (רשות)">${esc(s.body)}</textarea><p class="hint">שקופית מידע – מוצגת על המסך, בלי תשובות.</p>`;break;
   }
   return h;
@@ -165,7 +220,7 @@ function slideEditor(s){
 function propsEditor(s){
   const times=[5,10,20,30,45,60,90,120,240];
   let h=`<label>סוג השקופית</label><select data-ch="type">${Object.entries(TYPES).map(([k,t])=>`<option value="${k}" ${k===s.type?'selected':''}>${t.icon} ${t.name}</option>`).join('')}</select>`;
-  if(s.type!=='slide')h+=`<label>זמן לתשובה</label><select data-ch="time">${times.map(t=>`<option value="${t}" ${t==s.time?'selected':''}>${t<60?t+' שניות':(t/60)+' דק׳'}</option>`).join('')}</select>`;
+  if(!isInfo(s))h+=`<label>זמן לתשובה</label><select data-ch="time">${times.map(t=>`<option value="${t}" ${t==s.time?'selected':''}>${t<60?t+' שניות':(t/60)+' דק׳'}</option>`).join('')}</select>`;
   if(SCORED.includes(s.type))h+=`<label>נקודות</label><select data-ch="points"><option value="1000" ${s.points==1000?'selected':''}>רגיל (עד 1000)</option><option value="2000" ${s.points==2000?'selected':''}>כפול (עד 2000)</option><option value="0" ${s.points==0?'selected':''}>ללא נקודות</option></select>`;
   if(s.type==='slider')h+=`<div class="row2"><div><label>מינימום</label><input type="number" data-ch="num" data-k="min" value="${esc(s.min)}"></div><div><label>מקסימום</label><input type="number" data-ch="num" data-k="max" value="${esc(s.max)}"></div></div>
    <div class="row2"><div><label>התשובה הנכונה</label><input type="number" data-ch="num" data-k="correct" value="${esc(s.correct)}"></div><div><label>קפיצה</label><input type="number" data-ch="num" data-k="step" value="${esc(s.step)}" min="0"></div></div>
@@ -222,6 +277,7 @@ function prepQuiz(q){
   out.slides=out.slides.filter(s=>{
     if(s.type==='quiz'||s.type==='poll'){s.answers=s.answers.filter(a=>String(a.t).trim());if(s.answers.length<2){problems.push(s);return false}}
     if(s.type==='quiz'&&!s.answers.some(a=>a.c)){problems.push(s);return false}
+    if(s.type==='song'){s.accepted=s.accepted.filter(a=>norm(a));if(!s.accepted.length||!(s.src==='file'?safeAudio(s.clip):(ytId(s.url)||httpsUrl(s.url)))){problems.push(s);return false}}
     if(s.type==='type'||s.type==='zoom'){s.accepted=s.accepted.filter(a=>norm(a));if(!s.accepted.length||(s.type==='zoom'&&!safeImg(s.img))){problems.push(s);return false}}
     if(s.type==='puzzle'){s.items=s.items.filter(a=>String(a).trim());if(s.items.length<2){problems.push(s);return false}}
     return true});
@@ -232,7 +288,7 @@ function startHost(i){
   if(!quiz.slides.length){toast('אין בחידון שקופיות תקינות להפעלה');return}
   if(problems.length&&!confirm(problems.length+' שקופיות לא מלאות (חסרות תשובות או תשובה נכונה) ידולגו. להמשיך?'))return;
   window.H={quiz,code:'',mq:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i};
-  H.qTotal=quiz.slides.filter(s=>s.type!=='slide').length;
+  H.qTotal=quiz.slides.filter(s=>!isInfo(s)).length;
   view='host';hostPeer();render();
 }
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
@@ -288,14 +344,14 @@ function hostOnMsg(d){
   }
 }
 function curS(){return H.quiz.slides[H.idx]}
-function qNum(){return H.quiz.slides.slice(0,H.idx+1).filter(s=>s.type!=='slide').length}
+function qNum(){return H.quiz.slides.slice(0,H.idx+1).filter(s=>!isInfo(s)).length}
 function sendState(pl){
   switch(H.phase){
     case 'lobby':send(pl,{t:'lobby'});break;
     case 'intro':send(pl,{t:'ready',num:qNum(),n:H.qTotal,type:curS().type,q:curS().q});break;
     case 'question':send(pl,H.answers[pl.pid]?{t:'got'}:qMsg());break;
     case 'reveal':case 'board':send(pl,pl.last&&pl.last.idx===H.idx?pl.last:{t:'wait'});break;
-    case 'slide':send(pl,{t:'slide'});break;
+    case 'slide':send(pl,{t:'slide',title:curS().q,big:curS().type==='title'});break;
     case 'end':send(pl,endMsg(pl));break;
   }
 }
@@ -314,7 +370,8 @@ function goSlide(i){
   clearTimers();H.idx=i;H.answers={};H.dist=null;
   if(i>=H.quiz.slides.length){hostEnd();return}
   const s=curS();
-  if(s.type==='slide'){H.phase='slide';broadcast({t:'slide'});render();return}
+  stopSong();
+  if(isInfo(s)){H.phase='slide';broadcast({t:'slide',title:s.q,big:s.type==='title'});render();return}
   if(s.type==='quiz'||s.type==='poll'){const idx=s.answers.map((_,k)=>k);H.disp=H.quiz.settings.randomize?shuffle(idx):idx}
   if(s.type==='tf')H.disp=[0,1];
   if(s.type==='puzzle'){const idx=s.items.map((_,k)=>k);let sh=shuffle(idx);for(let n=0;n<10&&sh.every((x,k)=>x===k);n++)sh=shuffle(idx);H.items=sh}
@@ -325,6 +382,7 @@ function goSlide(i){
 function openQuestion(){
   if(curS().type==='zoom'&&!H.cropDone&&H.cropP){const idx=H.idx;H.cropP.then(()=>{if(H&&H.idx===idx&&H.phase==='intro')openQuestion()});return}
   clearTimers();H.phase='question';H.qStart=performance.now();broadcast(qMsg());render();
+  if(curS().type==='song')playSong(curS());
   let lastSec=-1;
   H.timers.push(setInterval(()=>{const s=curS();const rem=Math.ceil(s.time-(performance.now()-H.qStart)/1000);
     const el=document.getElementById('timer');if(el){el.textContent=Math.max(0,rem);el.classList.toggle('low',rem<=5)}
@@ -345,7 +403,7 @@ function grade(s,a){
     case 'slider':{const v=+a.v;if(!isFinite(v))return {ok:false,pts:0};const d=Math.abs(v-s.correct);const full=+s.full||0,zero=Math.max(full,+s.zero||0);
       let acc=d<=full?1:(zero>full&&d<zero?1-(d-full)/(zero-full):0);
       return {ok:acc>0,pts:Math.round(P*acc*(.75+.25*((sp-.5)*2))),acc}}
-    case 'type':case 'zoom':{const ok=s.accepted.some(x=>norm(x)===norm(a.v));return {ok,pts:ok?Math.round(P*sp):0}}
+    case 'type':case 'zoom':case 'song':{const ok=s.accepted.some(x=>norm(x)===norm(a.v));return {ok,pts:ok?Math.round(P*sp):0}}
     case 'puzzle':{const v=Array.isArray(a.v)?a.v:[];const ok=v.length===s.items.length&&v.every((x,k)=>x===k);return {ok,pts:ok?Math.round(P*sp):0}}
   }
   return {ok:null,pts:0};
@@ -357,7 +415,7 @@ function closeQuestion(){
   const dist={answers:H.answers};
   if(['quiz','poll','tf'].includes(s.type)){const n=s.type==='tf'?2:s.answers.length;dist.counts=new Array(n).fill(0);
     Object.values(H.answers).forEach(a=>{(Array.isArray(a.v)?a.v:[a.v]).forEach(k=>{k=k|0;if(k>=0&&k<n)dist.counts[k]++})})}
-  if(s.type==='type'||s.type==='cloud'||s.type==='zoom'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:(s.type==='type'||s.type==='zoom')&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
+  if(s.type==='type'||s.type==='cloud'||s.type==='zoom'||s.type==='song'){const m=new Map();Object.values(H.answers).forEach(a=>{const k=norm(a.v);if(!k)return;const e=m.get(k)||{t:String(a.v).trim().slice(0,30),c:0};e.c++;m.set(k,e)});dist.words=[...m.entries()].map(([k,e])=>({...e,ok:(s.type==='type'||s.type==='zoom'||s.type==='song')&&s.accepted.some(x=>norm(x)===k)})).sort((a,b)=>b.c-a.c)}
   if(s.type==='slider')dist.vals=Object.values(H.answers).map(a=>+a.v).filter(isFinite);
   if(s.type==='puzzle')dist.okCount=Object.values(H.answers).filter(a=>grade(s,a).ok).length;
   H.dist=dist;
@@ -371,8 +429,20 @@ function closeQuestion(){
   });
   if(scored){const r=ranked();r.forEach((p,k)=>{p.last.rank=k+1;p.last.total=r.length;const above=r[k-1];if(above)p.last.behind={name:above.name,by:above.score-p.score}})}
   players().forEach(p=>send(p,p.last));
-  H.phase='reveal';sfx.gong();render();
+  stopSong();H.phase='reveal';sfx.gong();render();
+  if(curS().type==='song'&&ytId(curS().url))setTimeout(()=>{const f=document.getElementById('ytReveal');if(f)f.src=`https://www.youtube.com/embed/${ytId(curS().url)}?start=${Math.floor(curS().start)}&autoplay=1`},300);
 }
+let songEl=null,songStopT=null;
+function stopSong(){clearTimeout(songStopT);if(songEl){try{songEl.pause&&songEl.pause()}catch(e){}if(songEl.remove)songEl.remove();songEl=null}const y=document.getElementById('ytHidden');if(y)y.remove()}
+function playSong(s){stopSong();const yt=s.src==='link'&&ytId(s.url);
+  if(yt){const f=document.createElement('iframe');f.id='ytHidden';f.allow='autoplay; encrypted-media';f.style.cssText='position:fixed;left:-3000px;top:0;width:320px;height:180px;border:0';
+    f.src=`https://www.youtube.com/embed/${yt}?start=${Math.floor(s.start)}&end=${Math.floor(s.start+s.len)}&autoplay=1&controls=0`;document.body.appendChild(f);songEl=f;return}
+  const a=new Audio();a.src=s.src==='file'?safeAudio(s.clip):httpsUrl(s.url);songEl=a;
+  const st=s.src==='file'?0:(+s.start||0);
+  const go=()=>{try{a.currentTime=st}catch(e){}a.play().catch(()=>toast('הדפדפן חסם השמעה – לחצו "השמעה שוב"'))};
+  if(st)a.addEventListener('loadedmetadata',go,{once:true});else go();
+  if(s.src!=='file')songStopT=setTimeout(()=>{try{a.pause()}catch(e){}},(+s.len||15)*1000+800)}
+A.replaySong=()=>{if(H&&H.phase==='question')playSong(curS())};
 function makeCrop(s){return new Promise(res=>{const src=safeImg(s.img);if(!src){res('');return}const im=new Image();im.onload=()=>{try{const c=s.crop||{x:0,y:0,w:1,h:1};const sx=c.x*im.width,sy=c.y*im.height,sw=Math.max(1,c.w*im.width),sh=Math.max(1,c.h*im.height);const k=Math.min(1,600/Math.max(sw,sh));const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(sw*k));cv.height=Math.max(1,Math.round(sh*k));cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);res(cv.toDataURL('image/jpeg',.75))}catch(e){res('')}};im.onerror=()=>res('');im.src=src})}
 function hostEnd(){clearTimers();H.phase='end';H.idx=H.quiz.slides.length;broadcast(p=>endMsg(p));sfx.fanfare();render()}
 function endMsg(p){const r=ranked();return {t:'end',rank:r.indexOf(p)+1,total:r.length,score:p.score,correct:p.correct,qn:H.qTotal}}
@@ -397,7 +467,7 @@ A.again=()=>{const i=H.returnIdx;stopHost();startHost(i)};
 A.csv=()=>{const r=ranked();const rows=[['מקום','כינוי','ניקוד','תשובות נכונות']].concat(r.map((p,k)=>[k+1,p.name,p.score,p.correct+'/'+H.qTotal]));
   const csv='\ufeff'+rows.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='תוצאות.csv';a.click()};
 A.toHome=()=>{stopHost();view='home';render()};
-function stopHost(){if(!H)return;clearTimers();clearInterval(H.hbI);broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});const h=H;window.H=null;setTimeout(()=>{try{h.mq&&h.mq.end()}catch(e){}},500)}
+function stopHost(){if(!H)return;clearTimers();stopSong();clearInterval(H.hbI);broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});const h=H;window.H=null;setTimeout(()=>{try{h.mq&&h.mq.end()}catch(e){}},500)}
 const PUBLIC_URL='https://hoshaya64-ops.github.io/hidonit/';
 function baseUrl(){return location.protocol==='https:'&&/github\.io$/.test(location.host)?location.origin+location.pathname:PUBLIC_URL}
 function joinUrl(){return baseUrl()+'?code='+H.code}
@@ -410,10 +480,10 @@ function renderHost(){
     case 'question':body=hostQ(s,false);next='סיום השאלה';break;
     case 'reveal':body=hostQ(s,true);next=SCORED.includes(s.type)&&s.points>0?'טבלת הניקוד ←':(H.idx>=H.quiz.slides.length-1?'לתוצאות הסופיות ←':'הבא ←');break;
     case 'board':body=hostBoard();next=H.idx>=H.quiz.slides.length-1?'לתוצאות הסופיות ←':'הבא ←';break;
-    case 'slide':{const img=safeImg(s.img);body=`<div class="slideview"><h1>${esc(s.q)}</h1>${img?`<img src="${esc(img)}" alt="">`:''}${s.body?`<p>${esc(s.body)}</p>`:''}</div>`;next=H.idx>=H.quiz.slides.length-1?'לתוצאות ←':'הבא ←';break}
+    case 'slide':{const img=safeImg(s.img);body=s.type==='title'?`<div class="titleview"><div class="tbadge">📌</div><h1>${esc(s.q)}</h1>${s.body?`<p>${esc(s.body)}</p>`:''}${img?`<img src="${esc(img)}" alt="">`:''}</div>`:`<div class="slideview"><h1>${esc(s.q)}</h1>${img?`<img src="${esc(img)}" alt="">`:''}${s.body?`<p>${esc(s.body)}</p>`:''}</div>`;next=H.idx>=H.quiz.slides.length-1?'לתוצאות ←':'הבא ←';break}
     case 'end':body=hostPodium();break;
   }
-  const prog=H.phase==='lobby'||H.phase==='end'?esc(H.quiz.title):(s&&s.type!=='slide'?`שאלה ${qNum()} מתוך ${H.qTotal}`:'');
+  const prog=H.phase==='lobby'||H.phase==='end'?esc(H.quiz.title):(s&&!isInfo(s)?`שאלה ${qNum()} מתוך ${H.qTotal}`:'');
   app.innerHTML=`<div class="host"><div class="htop"><div class="hcode">${H.phase!=='lobby'&&H.phase!=='end'?`קוד: <b>${H.code}</b> · 👥 <span id="pcount">${online().length}</span>`:''}</div><div class="hprog">${prog}</div>
   <div class="hctl"><button class="btn icon ghost" data-act="mute" title="צליל">${H.mute?'🔇':'🔊'}</button><button class="btn icon ghost" data-act="fs" title="מסך מלא">⛶</button><button class="btn icon ghost" data-act="exitHost" title="יציאה">✕</button></div></div>
   <div class="hbody">${body}</div>${next?`<button class="btn warn big nextbtn" data-act="hostNext">${next}</button>`:''}</div>`;
@@ -432,7 +502,7 @@ function hostQ(s,rev){
   let mid='',bottom='';
   if(!rev){
     const rem=Math.max(0,Math.ceil(s.time-(performance.now()-H.qStart)/1000));
-    mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${s.type==='zoom'?cropHtml(s,'hcrop'):img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
+    mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${s.type==='song'?`<div class="songplay"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div><button class="btn light" data-act="replaySong">🔁 השמעה שוב</button></div>`:s.type==='zoom'?cropHtml(s,'hcrop'):img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
   } else mid=`<div style="height:18px"></div>`;
   const texts=s.type==='tf'?['נכון','לא נכון']:(s.answers||[]).length?H.disp.map(k=>s.answers[k].t):[];
   const correctDisp=k=>s.type==='tf'?((k===0)===!!s.correct):(s.type==='quiz'&&s.answers[H.disp[k]].c);
@@ -453,6 +523,10 @@ function hostQ(s,rev){
   if(s.type==='type'){
     if(!rev)bottom=`<div class="bigmsg">⌨️ הקלידו את התשובה בטלפון</div>`;
     else bottom=`<div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,30).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div>`;
+  }
+  if(s.type==='song'){
+    if(!rev)bottom=`<div class="bigmsg">🎵 איזה שיר זה? הקלידו בטלפון</div>`;
+    else bottom=`<div class="zrev">${ytId(s.url)&&s.src==='link'?`<iframe id="ytReveal" class="ytrev" allow="autoplay; encrypted-media"></iframe>`:''}<div><div class="revnum"><div>התשובה</div><div class="val">${esc(s.accepted[0])}</div></div><div class="alist">${D.words.slice(0,20).map(w=>`<span class="${w.ok?'ok':''}">${esc(w.t)} ×${w.c}</span>`).join('')}</div></div></div>`;
   }
   if(s.type==='zoom'){
     if(!rev)bottom=`<div class="bigmsg">🔍 מה רואים כאן? הקלידו בטלפון</div>`;
@@ -502,7 +576,7 @@ function renderPlayer(){
         ${r.streak>=2?`<div>🔥 רצף של ${r.streak}${r.bonus?` (+${r.bonus} בונוס)`:''}</div>`:''}<div class="respill">+${r.pts}</div>
         <p>אתם במקום <b>${r.rank}</b> מתוך ${r.total}${r.behind?`<br>${r.behind.by} נקודות אחרי ${esc(r.behind.name)}`:r.rank===1?'<br>👑 בראש הטבלה!':''}</p></div>`;
       break}
-    case 'slide':b=`<div class="center"><div class="resbig">👀</div><h1>הסתכלו על המסך</h1></div>`;break;
+    case 'slide':b=P.slide&&P.slide.title?`<div class="center">${P.slide.big?'<div class="optlabel" style="color:#fff">הנושא הבא</div>':''}<div class="pqbig">${esc(P.slide.title)}</div><div>👀 הסתכלו על המסך</div></div>`:`<div class="center"><div class="resbig">👀</div><h1>הסתכלו על המסך</h1></div>`;break;
     case 'wait':b=`<div class="center"><div class="spin"></div><h2>מחכים לשאלה הבאה…</h2></div>`;break;
     case 'end':{const e=P.end;b=`<div class="center"><div class="resbig">${e.rank===1?'🏆':e.rank===2?'🥈':e.rank===3?'🥉':'🎉'}</div><h1>מקום ${e.rank} מתוך ${e.total}</h1><div class="respill">${e.score} נק׳</div><p>${e.correct} תשובות נכונות מתוך ${e.qn}</p></div>`;break}
     case 'err':b=`<div class="center"><div class="resbig">😕</div><h2>${esc(P.err)}</h2><button class="btn light" data-act="pRestart">${P.over?'משחק אחר':'ניסיון חוזר'}</button></div>`;break;
@@ -524,7 +598,8 @@ function playerQ(q){
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
   if(q.type==='zoom'&&safeImg(q.img))h+=`<img class="pcrop" src="${esc(q.img)}" alt="">`;
-  if(q.type==='type'||q.type==='cloud'||q.type==='zoom')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
+  if(q.type==='song')h+=`<div class="psong">🎵 הקשיבו לשיר…</div>`;
+  if(q.type==='type'||q.type==='cloud'||q.type==='zoom'||q.type==='song')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
   if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
   return h;
 }
@@ -575,7 +650,7 @@ function pOnMsg(d){
       P.phase='q';if(navigator.vibrate)navigator.vibrate(20);break;
     case 'got':P.phase='got';break;
     case 'res':P.res=d;P.score=d.score|0;P.phase='res';if(navigator.vibrate)navigator.vibrate(d.ok?[40,40,40]:120);break;
-    case 'slide':P.phase='slide';break;
+    case 'slide':P.phase='slide';P.slide=d;break;
     case 'wait':P.phase='wait';break;
     case 'end':P.end=d;P.score=d.score|0;P.phase='end';break;
   }

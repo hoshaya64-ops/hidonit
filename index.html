@@ -190,6 +190,22 @@ button,input,select,textarea{font:inherit}
 .zfull.big{animation:pop .6s}
 .ptile{font-size:1.35rem}
 @media (max-width:900px){.zoomwrap{grid-template-columns:1fr}}
+.songbox{background:#fff;border-radius:14px;padding:16px;max-width:620px;margin:16px auto;display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.songbox audio{width:100%}.srcsw{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end}.row3 label{display:block;font-weight:700;font-size:.85rem;color:#5b4d8a;margin-bottom:4px}
+.row3 input{width:100%;padding:8px;border:2px solid #e3ddf7;border-radius:10px}
+.urlin{width:100%;padding:10px;border:2px solid #e3ddf7;border-radius:10px;font-size:1rem}
+.clipok{background:#eafaf1;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;font-weight:700;color:#1e8449}
+.ytprev{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}
+.songplay{display:flex;flex-direction:column;align-items:center;gap:18px}
+.eq{display:flex;gap:10px;align-items:flex-end;height:140px}.eq i{width:26px;background:#ffb400;border-radius:8px;animation:eq 1s infinite ease-in-out alternate}
+.eq i:nth-child(2){animation-delay:.2s;background:#00e0c4}.eq i:nth-child(3){animation-delay:.4s;background:#ff8fa3}.eq i:nth-child(4){animation-delay:.1s;background:#b9a8ff}.eq i:nth-child(5){animation-delay:.3s;background:#7fd3ff}
+@keyframes eq{from{height:20%}to{height:100%}}
+.ytrev{width:min(560px,55vw);aspect-ratio:16/9;border:0;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.titleview{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;animation:pop .6s}
+.titleview .tbadge{font-size:3.5rem}.titleview h1{font-size:clamp(2.6rem,7vw,6rem);margin:0;font-weight:900;background:linear-gradient(90deg,#ffb400,#ff8fa3,#7fd3ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.titleview p{font-size:clamp(1.3rem,3vw,2.2rem);opacity:.9;margin:0}.titleview img{max-height:30vh;border-radius:14px}
+.psong{font-size:1.6rem;text-align:center;margin:10px 0 18px;animation:pulse .8s infinite alternate}
 /* player */
 .pcrop{display:block;max-width:100%;max-height:42vh;margin:0 auto 14px;border-radius:14px;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .player{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
@@ -235,6 +251,6 @@ button,input,select,textarea{font:inherit}
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
