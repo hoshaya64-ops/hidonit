@@ -306,6 +306,7 @@ function qMsg(){
   if(s.type==='tf')m.choices=['נכון','לא נכון'];
   if(s.type==='slider')Object.assign(m,{min:s.min,max:s.max,step:s.step||1,unit:s.unit});
   if(s.type==='puzzle')m.items=H.items.map(i=>({i,t:s.items[i]}));
+  if(s.type==='zoom')m.img=H.cropImg||'';
   return m;
 }
 function clearTimers(){H.timers.forEach(t=>{clearTimeout(t);clearInterval(t)});H.timers=[]}
@@ -317,10 +318,12 @@ function goSlide(i){
   if(s.type==='quiz'||s.type==='poll'){const idx=s.answers.map((_,k)=>k);H.disp=H.quiz.settings.randomize?shuffle(idx):idx}
   if(s.type==='tf')H.disp=[0,1];
   if(s.type==='puzzle'){const idx=s.items.map((_,k)=>k);let sh=shuffle(idx);for(let n=0;n<10&&sh.every((x,k)=>x===k);n++)sh=shuffle(idx);H.items=sh}
+  H.cropImg='';H.cropDone=false;if(s.type==='zoom'){H.cropP=makeCrop(s).then(d=>{if(curS()===s){H.cropImg=d;H.cropDone=true}})}
   H.phase='intro';broadcast({t:'ready',num:qNum(),n:H.qTotal,type:s.type,q:s.q});render();
   H.timers.push(setTimeout(openQuestion,4000));
 }
 function openQuestion(){
+  if(curS().type==='zoom'&&!H.cropDone&&H.cropP){const idx=H.idx;H.cropP.then(()=>{if(H&&H.idx===idx&&H.phase==='intro')openQuestion()});return}
   clearTimers();H.phase='question';H.qStart=performance.now();broadcast(qMsg());render();
   let lastSec=-1;
   H.timers.push(setInterval(()=>{const s=curS();const rem=Math.ceil(s.time-(performance.now()-H.qStart)/1000);
@@ -370,6 +373,7 @@ function closeQuestion(){
   players().forEach(p=>send(p,p.last));
   H.phase='reveal';sfx.gong();render();
 }
+function makeCrop(s){return new Promise(res=>{const src=safeImg(s.img);if(!src){res('');return}const im=new Image();im.onload=()=>{try{const c=s.crop||{x:0,y:0,w:1,h:1};const sx=c.x*im.width,sy=c.y*im.height,sw=Math.max(1,c.w*im.width),sh=Math.max(1,c.h*im.height);const k=Math.min(1,600/Math.max(sw,sh));const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(sw*k));cv.height=Math.max(1,Math.round(sh*k));cv.getContext('2d').drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);res(cv.toDataURL('image/jpeg',.75))}catch(e){res('')}};im.onerror=()=>res('');im.src=src})}
 function hostEnd(){clearTimers();H.phase='end';H.idx=H.quiz.slides.length;broadcast(p=>endMsg(p));sfx.fanfare();render()}
 function endMsg(p){const r=ranked();return {t:'end',rank:r.indexOf(p)+1,total:r.length,score:p.score,correct:p.correct,qn:H.qTotal}}
 function hostNext(){
@@ -519,6 +523,7 @@ function playerQ(q){
     <div class="sends" style="width:100%;margin:0"><span>${q.min}</span><span>${q.max}</span></div>
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
+  if(q.type==='zoom'&&safeImg(q.img))h+=`<img class="pcrop" src="${esc(q.img)}" alt="">`;
   if(q.type==='type'||q.type==='cloud'||q.type==='zoom')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
   if(q.type==='puzzle')h+=`<div class="porder">${P.order.map((it,j)=>`<div class="c${it.i%6}"><span>${esc(it.t)}</span><button data-act="pMove" data-arg="${j}:-1" ${j===0?'disabled style="opacity:.3"':''}>▲</button><button data-act="pMove" data-arg="${j}:1" ${j===P.order.length-1?'disabled style="opacity:.3"':''}>▼</button></div>`).join('')}</div><button class="btn warn big w100" data-act="pPuzzle">שליחה</button>`;
   return h;
