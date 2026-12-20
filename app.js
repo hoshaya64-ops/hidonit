@@ -211,45 +211,55 @@ function startHost(i){
   const {quiz,problems}=prepQuiz(quizzes[i]);
   if(!quiz.slides.length){toast('אין בחידון שקופיות תקינות להפעלה');return}
   if(problems.length&&!confirm(problems.length+' שקופיות לא מלאות (חסרות תשובות או תשובה נכונה) ידולגו. להמשיך?'))return;
-  window.H={quiz,code:'',peer:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i};
+  window.H={quiz,code:'',mq:null,status:'connecting',players:{},kicked:new Set(),seen:new Set(),idx:-1,phase:'lobby',answers:{},timers:[],mute:false,qStart:0,disp:[],items:[],dist:null,returnIdx:i};
   H.qTotal=quiz.slides.filter(s=>s.type!=='slide').length;
   view='host';hostPeer();render();
 }
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const TOPIC='hidonit1/';
+function mqttTry(onReady,onFail){let i=0;const next=()=>{if(i>=BROKERS.length){onFail();return}const idx=i++;let ok=false;let c;try{c=mqtt.connect(BROKERS[idx],{clientId:'hh_'+uid(),clean:true,connectTimeout:6000,reconnectPeriod:2000,keepalive:30})}catch(e){next();return}
+  const t=setTimeout(()=>{if(!ok){try{c.end(true)}catch(e){}next()}},7000);
+  c.on('connect',()=>{if(ok)return;ok=true;clearTimeout(t);onReady(c,idx)});c.on('error',()=>{})};next()}
 function hostPeer(){
-  if(typeof Peer==='undefined'){H.status='error';render();return}
-  H.code=String(Math.floor(100000+Math.random()*900000));H.status='connecting';
-  const p=new Peer(PREFIX+H.code,{debug:0});H.peer=p;
-  p.on('open',()=>{H.status='ready';if(H.phase==='lobby')render()});
-  p.on('error',e=>{if(e.type==='unavailable-id'){p.destroy();hostPeer();return}
-    if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)&&H.status!=='ready'){H.status='error';render()}else console.warn('peer',e.type,e)});
-  p.on('disconnected',()=>{if(!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(e){}},1500)});
-  p.on('connection',conn=>{conn.on('data',d=>{try{hostOnMsg(conn,d)}catch(e){console.error(e)}});const off=()=>hostOnClose(conn);conn.on('close',off);conn.on('error',off)});
+  if(typeof mqtt==='undefined'){H.status='error';render();return}
+  H.status='connecting';
+  mqttTry((c,idx)=>{
+    if(!window.H){try{c.end(true)}catch(e){}return}
+    H.mq=c;H.code=String(idx+1+2*Math.floor(Math.random()*4))+String(Math.floor(Math.random()*100000)).padStart(5,'0');H.base=TOPIC+H.code;
+    c.subscribe(H.base+'/up',{qos:1});
+    c.on('message',(topic,buf)=>{if(!window.H||topic!==H.base+'/up')return;let d;try{d=JSON.parse(buf.toString())}catch(e){return}try{hostOnMsg(d)}catch(e){console.error(e)}});
+    H.status='ready';if(H.phase==='lobby')render();
+    H.hbI=setInterval(()=>{if(!window.H)return;try{c.publish(H.base+'/all',JSON.stringify({t:'hb'}))}catch(e){}const now=Date.now();let ch=false;players().forEach(p=>{if(p.online&&now-p.seen>17000){p.online=false;ch=true}});if(ch){if(H.phase==='lobby')render();else updateCounts()}},5000);
+  },()=>{if(window.H){H.status='error';render()}});
 }
-function hostOnClose(conn){const pl=H&&H.players[conn.pid];if(pl&&pl.conn===conn){pl.online=false;pl.conn=null;if(H.phase==='lobby')render();else updateCounts()}}
+function connFor(pid){return {open:true,send:m=>{try{H.mq.publish(H.base+'/dn/'+pid,JSON.stringify(m),{qos:1})}catch(e){}}}}
 function players(){return Object.values(H.players)}
 function online(){return players().filter(p=>p.online)}
 function send(pl,m){try{if(pl.conn&&pl.conn.open)pl.conn.send(m)}catch(e){}}
 function broadcast(f){online().forEach(p=>send(p,typeof f==='function'?f(p):f))}
-function hostOnMsg(conn,d){
+function hostOnMsg(d){
   if(!d||typeof d!=='object')return;
+  const pid=String(d.pid||'').slice(0,40);if(!pid)return;
+  const conn=connFor(pid);
   if(d.t==='join'){
-    const pid=String(d.pid||'').slice(0,40);const name=String(d.name||'').trim().slice(0,16);
-    if(!pid)return;
-    if(!name){conn.send({t:'err',m:'צריך לבחור כינוי'});return}
+    const name=String(d.name||'').trim().slice(0,16);
+    if(!name){conn.send({t:'err',m:'צריך לבחור כינוי',retry:1});return}
     if(H.kicked.has(pid)){conn.send({t:'err',m:'המנחה הוציא אותך מהמשחק'});return}
     if(players().some(x=>x.name===name&&x.pid!==pid)){conn.send({t:'err',m:'הכינוי הזה כבר תפוס – בחרו אחר',retry:1});return}
     const av={bg:(d.av&&d.av.bg)|0,f:(d.av&&d.av.f)|0,h:(d.av&&d.av.h)|0};
     let pl=H.players[pid];
     if(!pl)pl=H.players[pid]={pid,name,av,score:0,streak:0,correct:0,last:null};
     else{pl.name=name;pl.av=av}
-    if(pl.conn&&pl.conn!==conn){try{pl.conn.close()}catch(e){}}
-    pl.conn=conn;pl.online=true;conn.pid=pid;
+    pl.conn=conn;pl.online=true;pl.seen=Date.now();
     conn.send({t:'welcome',name,av,score:pl.score});
     sendState(pl);
     if(H.phase==='lobby'){sfx.join();render()}else updateCounts();
     return;
   }
-  const pl=H.players[conn.pid];if(!pl)return;
+  const pl=H.players[pid];
+  if(!pl){if(d.t==='hb'&&!H.kicked.has(pid))conn.send({t:'rejoin'});return}
+  pl.seen=Date.now();
+  if(!pl.online){pl.online=true;sendState(pl);if(H.phase==='lobby')render();else updateCounts()}
   if(d.t==='ans'){
     if(H.phase!=='question'||d.idx!==H.idx||H.answers[pl.pid])return;
     H.answers[pl.pid]={v:d.v,t:Math.max(0,(performance.now()-H.qStart)/1000)};
@@ -353,17 +363,17 @@ function hostNext(){
   }
 }
 A.hostNext=hostNext;
-A.kick=pid=>{const p=H.players[pid];if(!p)return;if(!confirm('להוציא את '+p.name+' מהמשחק?'))return;send(p,{t:'err',m:'המנחה הוציא אותך מהמשחק'});H.kicked.add(pid);try{p.conn&&p.conn.close()}catch(e){}delete H.players[pid];render()};
+A.kick=pid=>{const p=H.players[pid];if(!p)return;if(!confirm('להוציא את '+p.name+' מהמשחק?'))return;send(p,{t:'err',m:'המנחה הוציא אותך מהמשחק'});H.kicked.add(pid);delete H.players[pid];render()};
 A.mute=()=>{H.mute=!H.mute;render()};
 A.fs=()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
 A.exitHost=()=>{if(H.phase!=='end'&&!confirm('לצאת מהמשחק? השחקנים ינותקו.'))return;stopHost();view='home';render()};
-A.retryPeer=()=>{try{H.peer&&H.peer.destroy()}catch(e){}hostPeer();render()};
+A.retryPeer=()=>{try{H.mq&&H.mq.end(true)}catch(e){}clearInterval(H.hbI);hostPeer();render()};
 A.copyLink=()=>{const u=joinUrl();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('הקישור הועתק')).catch(()=>prompt('העתיקו את הקישור:',u))};
 A.again=()=>{const i=H.returnIdx;stopHost();startHost(i)};
 A.csv=()=>{const r=ranked();const rows=[['מקום','כינוי','ניקוד','תשובות נכונות']].concat(r.map((p,k)=>[k+1,p.name,p.score,p.correct+'/'+H.qTotal]));
   const csv='\ufeff'+rows.map(x=>x.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='תוצאות.csv';a.click()};
 A.toHome=()=>{stopHost();view='home';render()};
-function stopHost(){if(!H)return;clearTimers();broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});setTimeout(()=>{try{H&&H.peer&&H.peer.destroy()}catch(e){}window.H=null},300);const h=H;setTimeout(()=>{try{h.peer.destroy()}catch(e){}},400)}
+function stopHost(){if(!H)return;clearTimers();clearInterval(H.hbI);broadcast({t:'err',m:'המשחק הסתיים. תודה ששיחקתם!',over:1});const h=H;window.H=null;setTimeout(()=>{try{h.mq&&h.mq.end()}catch(e){}},500)}
 function joinUrl(){return location.origin+location.pathname+'?code='+H.code}
 function qrSvg(u){try{const q=qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:5,margin:1})}catch(e){return ''}}
 function renderHost(){
@@ -383,7 +393,7 @@ function renderHost(){
   <div class="hbody">${body}</div>${next?`<button class="btn warn big nextbtn" data-act="hostNext">${next}</button>`:''}</div>`;
 }
 function hostLobby(){
-  if(H.status==='error')return `<div class="err"><h2>אין חיבור לשירות המשחק</h2><p>${typeof Peer==='undefined'?'רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו את הדף.':'לא הצלחתי להתחבר. בדקו את החיבור לאינטרנט (ייתכן שהרשת חוסמת) ונסו שוב.'}</p><button class="btn primary" data-act="retryPeer">ניסיון חוזר</button></div>`;
+  if(H.status==='error')return `<div class="err"><h2>אין חיבור לשירות המשחק</h2><p>${typeof mqtt==='undefined'?'רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו את הדף.':'לא הצלחתי להתחבר. בדקו את החיבור לאינטרנט (ייתכן שהרשת חוסמת) ונסו שוב.'}</p><button class="btn primary" data-act="retryPeer">ניסיון חוזר</button></div>`;
   if(H.status!=='ready')return `<div class="center" style="padding-top:80px"><div class="spin"></div><h2>פותח חדר משחק…</h2></div>`;
   const u=joinUrl(),ps=players();setTimeout(()=>ps.forEach(p=>H.seen.add(p.pid)),400);
   return `<div class="lobby"><div class="joinbox"><div><div class="jl">נכנסים מהטלפון לכתובת:</div><div class="jurl">${esc(location.host+location.pathname)}</div><div class="jl">ומקלידים את קוד המשחק:</div><div class="jcode">${H.code}</div>
@@ -440,7 +450,7 @@ function hostPodium(){const r=ranked();const pod=(p,c)=>p?`<div class="pod ${c}"
 function startPlayer(code){
   let saved={};try{saved=JSON.parse(localStorage.getItem('hidonit.me')||'{}')}catch(e){}
   let pid=sessionStorage.getItem('hidonit.pid');if(!pid){pid=uid()+uid();sessionStorage.setItem('hidonit.pid',pid)}
-  P={phase:code?'profile':'code',code:code||'',pid,name:saved.name||'',av:saved.av||{bg:Math.floor(Math.random()*AV_BG.length),f:Math.floor(Math.random()*AV_FACE.length),h:0},score:0,q:null,res:null,lost:false,peer:null,conn:null,picks:[],order:[],sval:0,err:''};
+  P={phase:code?'profile':'code',code:code||'',pid,mq:null,name:saved.name||'',av:saved.av||{bg:Math.floor(Math.random()*AV_BG.length),f:Math.floor(Math.random()*AV_FACE.length),h:0},score:0,q:null,res:null,lost:false,peer:null,conn:null,picks:[],order:[],sval:0,err:''};
   view='player';render();
 }
 function renderPlayer(){
@@ -491,12 +501,14 @@ function playerQ(q){
 }
 let pTimer=null;
 function startPTimer(){clearInterval(pTimer);const q=P.q;if(!q)return;const end=P.qAt+q.remain*1000;pTimer=setInterval(()=>{const el=document.getElementById('ptb');if(!el||P.phase!=='q'){clearInterval(pTimer);return}el.style.width=Math.max(0,(end-Date.now())/(q.time*1000)*100)+'%'},250)}
-function pSend(v){if(!P.conn||!P.conn.open){toast('אין חיבור כרגע');return}P.conn.send({t:'ans',idx:P.q.idx,v});if(navigator.vibrate)navigator.vibrate(30);P.phase='got';render()}
+function pSend(v){if(!P.mq||!P.mq.connected){toast('אין חיבור כרגע – מנסה שוב…');return}pRaw({t:'ans',idx:P.q.idx,v});if(navigator.vibrate)navigator.vibrate(30);P.phase='got';render()}
+function pRaw(m){m.pid=P.pid;try{P.mq.publish(P.base+'/up',JSON.stringify(m),{qos:1})}catch(e){}}
+function pStop(){clearInterval(P.hbI);clearTimeout(P.joinT);try{P.mq&&P.mq.end(true)}catch(e){}P.mq=null}
 A.pHome=()=>{history.replaceState(null,'',location.pathname);view='home';render()};
 A.pCode=()=>{const v=(document.getElementById('codeIn').value||'').replace(/\D/g,'');if(v.length!==6){P.err='הקוד צריך להיות 6 ספרות';render();return}P.code=v;P.err='';P.phase='profile';render()};
 A.pAv=a=>{const nameEl=document.getElementById('nameIn');if(nameEl)P.name=nameEl.value;const [k,v]=a.split(':');P.av[k]=+v;render()};
 A.pJoin=()=>{const n=(document.getElementById('nameIn').value||'').trim();if(!n){P.err='בחרו כינוי';render();return}P.name=n.slice(0,16);P.err='';try{localStorage.setItem('hidonit.me',JSON.stringify({name:P.name,av:P.av}))}catch(e){}P.phase='connecting';render();pConnect()};
-A.pRestart=()=>{try{P.peer&&P.peer.destroy()}catch(e){}if(P.over)startPlayer('');else{P.phase=P.retryName?'profile':'code';P.err=P.retryName?P.err:'';if(!P.retryName)P.err='';render()}};
+A.pRestart=()=>{pStop();if(P.over)startPlayer('');else{P.phase=P.retryName?'profile':'code';P.err=P.retryName?P.err:'';if(!P.retryName)P.err='';render()}};
 A.pPick=k=>{k=+k;if(P.q.multi){P.picks=P.picks.includes(k)?P.picks.filter(x=>x!==k):[...P.picks,k];render()}else pSend(k)};
 A.pMulti=()=>{if(P.picks.length)pSend(P.picks.slice())};
 I.pSlide=el=>{P.sval=+el.value;document.getElementById('sval').textContent=P.sval};
@@ -506,25 +518,26 @@ A.pText=()=>{const v=(document.getElementById('txtIn').value||'').trim();if(!v){
 A.pMove=a=>{const [j,d]=a.split(':').map(Number);const k=j+d;if(k<0||k>=P.order.length)return;[P.order[j],P.order[k]]=[P.order[k],P.order[j]];render()};
 A.pPuzzle=()=>pSend(P.order.map(x=>x.i));
 function pConnect(){
-  if(typeof Peer==='undefined'){P.phase='err';P.err='רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו.';render();return}
-  if(!P.peer||P.peer.destroyed){P.peer=new Peer({debug:0});
-    P.peer.on('open',()=>pOpenConn());
-    P.peer.on('error',e=>{if(e.type==='peer-unavailable'){if(P.joined){P.lost=true;render();setTimeout(pOpenConn,3000)}else{P.phase='err';P.err='לא נמצא משחק פעיל עם הקוד '+P.code;P.retryName=0;render()}}else if(!P.joined&&['network','server-error','socket-error','browser-incompatible'].includes(e.type)){P.phase='err';P.err='בעיית חיבור לאינטרנט. נסו שוב.';render()}else console.warn(e.type)});
-    P.peer.on('disconnected',()=>{if(!P.peer.destroyed)setTimeout(()=>{try{P.peer.reconnect()}catch(e){}},1500)});
-  } else pOpenConn();
-}
-function pOpenConn(){
-  if(P.over)return;
-  const c=P.peer.connect(PREFIX+P.code,{reliable:true});
-  c.on('open',()=>{P.conn=c;c.send({t:'join',pid:P.pid,name:P.name,av:P.av})});
-  c.on('data',d=>{try{pOnMsg(d)}catch(e){console.error(e)}});
-  c.on('close',()=>{if(P.conn===c&&!P.over&&P.joined){P.lost=true;render();setTimeout(()=>{if(P.lost)pConnect()},2000)}});
+  if(typeof mqtt==='undefined'){P.phase='err';P.err='רכיב החיבור לא נטען. בדקו את האינטרנט ורעננו.';render();return}
+  pStop();
+  const idx=(+P.code[0]-1)%2;P.base=TOPIC+P.code;P.joined=false;P.over=false;
+  let c;try{c=mqtt.connect(BROKERS[idx<0?0:idx],{clientId:'hp_'+uid(),clean:true,connectTimeout:8000,reconnectPeriod:2000,keepalive:30})}catch(e){P.phase='err';P.err='בעיית חיבור. נסו שוב.';render();return}
+  P.mq=c;
+  P.joinT=setTimeout(()=>{if(!P.joined&&P.phase==='connecting'){pStop();P.phase='err';P.err=c.connected?'לא נמצא משחק פעיל עם הקוד '+P.code:'אין חיבור לשרת המשחק. בדקו את האינטרנט ונסו שוב.';P.retryName=0;render()}},12000);
+  c.on('connect',()=>{c.subscribe([P.base+'/dn/'+P.pid,P.base+'/all'],{qos:1},()=>pRaw({t:'join',name:P.name,av:P.av}));if(P.lost){P.lost=false;render()}});
+  c.on('offline',()=>{if(P.joined&&!P.over){P.lost=true;render()}});
+  c.on('error',()=>{});
+  c.on('message',(t,b)=>{let d;try{d=JSON.parse(b.toString())}catch(e){return}
+    if(d.t==='hb'){P.lastHb=Date.now();return}
+    if(d.t==='rejoin'){pRaw({t:'join',name:P.name,av:P.av});return}
+    try{pOnMsg(d)}catch(e){console.error(e)}});
+  P.hbI=setInterval(()=>{if(c.connected&&P.joined)pRaw({t:'hb'});const lost=P.joined&&!P.over&&(!c.connected||(P.lastHb&&Date.now()-P.lastHb>20000));if(lost!==!!P.lost){P.lost=lost;render()}},5000);
 }
 function pOnMsg(d){
   if(!d||typeof d!=='object')return;
   switch(d.t){
-    case 'welcome':P.joined=true;P.lost=false;P.score=d.score|0;break;
-    case 'err':P.phase='err';P.err=String(d.m||'שגיאה');P.over=!!d.over||/הוציא/.test(P.err);P.retryName=!!d.retry;P.joined=d.retry?false:P.joined;if(P.over||d.retry){try{P.conn&&P.conn.close()}catch(e){}}if(d.over)P.joined=false;break;
+    case 'welcome':P.joined=true;P.lost=false;P.lastHb=Date.now();clearTimeout(P.joinT);P.score=d.score|0;if(P.phase==='connecting')P.phase='lobby';break;
+    case 'err':P.phase='err';P.err=String(d.m||'שגיאה');P.over=!!d.over||/הוציא/.test(P.err);P.retryName=!!d.retry;P.joined=d.retry?false:P.joined;if(P.over||d.retry)pStop();if(d.over)P.joined=false;break;
     case 'lobby':P.phase='lobby';break;
     case 'ready':P.phase='ready';P.ready=d;break;
     case 'q':P.q=d;P.qAt=Date.now();P.picks=[];
