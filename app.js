@@ -34,35 +34,66 @@ function toast(m,ms=2600){const t=document.createElement('div');t.className='toa
 function safeImg(s){return typeof s==='string'&&/^data:image\/(png|jpe?g|gif|webp);base64,/.test(s)?s:''}
 function norm(s){return String(s||'').toLowerCase().replace(/[\u0591-\u05C7]/g,'').replace(/["'׳״`]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
 /* ============ maps ============ */
-const MAPS={world:{name:'מפת העולם',b:[-180,-58,180,84],k:1,W:2400,full:200,zero:2500},israel:{name:'מפת ישראל',b:[33.85,29.25,36.35,33.55],k:Math.cos(31.4*Math.PI/180),W:1000,full:3,zero:40}};
+const MAPS={world:{name:'מפת העולם',b:[-180,-58,180,84],k:1,W:4096,full:200,zero:2500},israel:{name:'מפת ישראל',b:[33.85,29.25,36.35,33.55],k:Math.cos(31.4*Math.PI/180),W:1600,full:3,zero:40}};
 const ISR={"nb":"1256 3838,79 -5,14 10,15 2,14 -3,7 0,36 10,11 0,25 -12,15 -22,11 -10,14 -2,54 12,47 17,32 3,4 15,21 27,8 17,3 26,4 49,7 22,11 13,3 15,8 9,14 1,4 -6,18 -24,14 -8,7 0,-3 18,7 9,14 1,18 4,18 13,40 34,29 5,14 3,14 5,11 7,18 15,18 34,18 15,22 12,25 12,18 10,32 22,15 30,-11 21,11 13,21 7,26 0,18 7,16 9,-654 0,0 -6,-10 -30,-29 -24,-51 -32,4 -13,-7 -12,-18 -24,-4 -13,0 -27,-3 -14,-18 -42,-15 -19,-21 -13,21 -26,-3 -30,-33 -54,-3 5,-11 -13,-4 -12,-7 -10,-25 -9,-18 -20,-7 -10,7 -7,0 -7;1907 3494,11 5,7 -2,15 -13,104 -21,11 -5,18 -15,18 0,4 -2,0 -13,-4 -5,14 -15,11 -4,15 2,21 -2,7 -10,-3 -17,0 -18,11 -17,43 -59,11 -17,25 0,36 5,18 -5,11 1,10 9,8 2,10 -5,33 -29,65 -37,63 -52,0 1145,-335 0,-16 -9,-18 -7,-26 0,-21 -7,-11 -13,11 -21,-15 -30,-32 -22,-18 -10,-25 -12,-22 -12,0 -6,-3 -5,-4 -17,-4 -5,0 -14,-18 -10,-7 -7,-21 -8,36 -22,-33 -41,7 -6,29 -17,4 -48,21 -11,4 -29,-11 -19,-11 -15,0 -15,36 -14,0 -13,11 -95,29 -45,-14 -22,-8 -2,-14 -25,-14 -31,3 -11,-7 -26,-50 -50,-26 -34;1907 3494,-18 -4,-54 -28,-32 -26,-18 -6,-22 1,-18 -10,-25 -23,-11 -7,0 -9,4 -6,11 -6,0 -5,-7 0,0 -8,3 -8,4 -26,7 -13,-4 -5,-7 1,-3 -10,-8 7,4 -20,4 -7,-15 0,0 -7,11 0,7 -8,0 -5,11 -9,0 -5,-11 -3,-11 -19,15 -7,0 -6,-15 -7,8 -7,-15 -7,7 -1,0 -5,-7 0,0 -7,7 -5,-3 -7,-11 -2,4 -10,7 -8,3 -7,8 -17,-8 0,0 9,-7 0,0 -9,4 -8,0 -31,11 -15,-4 -12,-4 -18,4 -19,11 -12,-11 -5,-4 -3,0 -7,15 0,-15 -47,-3 -15,3 -12,0 -9,-14 -6,0 -7,7 -5,-18 -25,0 -12,11 -12,-18 -12,-4 -17,0 -47,11 -22,4 -12,0 -13,7 -19,0 -8,-4 -5,-14 -4,-4 -8,26 -81,-11 -12,0 -7,21 -54,-32 -30,-47 -95,-14 -72,-7 -76,0 -70,-8 -22,-18 -40,-18 -29,8 -7,0 -22,-15 -22,-11 -23,4 -27,11 -27,25 -44,7 -27,-7 -29,-47 -79,-3 -31,0 -30,-11 -19,-29 -22,-11 -10,-14 -23,-4 -22,4 -24,-4 -22,-7 -8,-18 -14,-7 -8,-7 -12,-4 -10,-4 -26,-7 -25,-57 -101,-44 -123,-7 -24,-14 -41,0 -23,3 -10,15 -21,3 -15,-7 -23,-14 -24,-11 -52,-7 -17,0 -29,21 -61,0 -32,-18 -34,-39 -55,-15 -39,0 -12,-10 -25,-8 -34,-3 -61,-4 -20,-47 -110,-7 -25,-3 -56,-11 -25,-15 -19,-7 -22,-3 -27,7 0,0 -7,14 0,22 -18,0 -15,-22 -43,-7 -25,-7 -91,-11 -9,108 -16,119 -19,158 -24,137 -20,148 -22,518 0,40 29,104 76,67 47,0 3003,-63 52,-65 37,-33 29,-10 5,-8 -2,-10 -9,-11 -1,-18 5,-36 -5,-25 0,-11 17,-43 59,-11 17,0 18,3 17,-7 10,-21 2,-15 -2,-11 4,-14 15,4 5,0 13,-4 2,-18 0,-18 15,-11 5,-104 21,-15 13,-7 2,-11 -5;399 1962,-18 47,-7 17,-25 38,-152 -85,-194 -66,-3 0,0 -1913,878 0,14 27,4 14,-11 15,0 5,11 5,11 17,7 3,14 10,22 32,11 9,-4 5,0 5,11 3,-4 7,4 5,14 9,0 6,7 5,8 19,14 22,14 12,11 5,-7 15,-25 41,-7 23,3 69,-25 103,-40 95,-43 105,-7 54,0 18,-4 5,-39 97,-58 147,-36 82,-11 15,-54 41,-7 10,0 29,11 30,0 14,-11 12,-14 18,-7 17,-4 42,-22 80,-61 140,-50 115,-40 87,-29 85,-50 133","hl":"633 2334,-4 -5,-36 -44,-75 -66,-18 -31,-47 -30,-22 -32,-43 -34,-14 -15,-25 -13,25 -38,7 -17,18 -47,50 -133,29 -85,40 -87,50 -115,61 -140,22 -80,4 -42,7 -17,14 -18,11 -12,0 -14,-11 -30,0 -29,7 -10,54 -41,11 -15,36 -82,58 -147,39 -97,4 -5,0 -18,7 -54,43 -105,40 -95,25 -103,-3 -69,7 -23,25 -41,7 -15,25 0,4 3,0 7,4 7,10 12,22 27,4 13,3 27,7 22,15 19,11 25,3 56,7 25,47 110,4 20,3 61,8 34,10 25,0 12,15 39,39 55,18 34,0 32,-21 61,0 29,7 17,11 52,14 24,7 23,-3 15,-15 21,-3 10,0 23,14 41,7 24,44 123,57 101,7 25,4 26,4 10,7 12,7 8,18 14,7 8,4 22,-4 24,4 22,14 23,11 10,29 22,11 19,0 30,3 31,47 79,7 29,-7 27,-25 44,-11 27,-4 27,11 23,15 22,0 22,-8 7,18 29,18 40,8 22,0 70,7 76,14 72,47 95,32 30,-21 54,0 7,11 12,-26 81,4 8,14 4,4 5,0 8,-7 19,0 13,-4 12,-11 22,0 47,4 17,18 12,-11 12,0 12,18 25,-7 5,0 7,14 6,0 9,-3 12,3 15,15 47,-15 0,0 7,4 3,11 5,-11 12,-4 19,4 18,4 12,-11 15,0 31,-4 8,0 9,7 0,0 -9,8 0,-8 17,-3 7,-7 8,-4 10,11 2,3 7,-7 5,0 7,7 0,0 5,-7 1,15 7,-8 7,15 7,0 6,-15 7,11 19,11 3,0 5,-11 9,0 5,-7 8,-11 0,0 7,15 0,-4 7,-4 20,8 -7,3 10,7 -1,4 5,-7 13,-4 26,-3 8,0 8,7 0,0 5,-11 6,-4 6,0 9,11 7,25 23,18 10,22 -1,18 6,32 26,54 28,18 4,26 34,50 50,7 26,-3 11,14 31,14 25,8 2,14 22,-29 45,-11 95,0 13,-36 14,0 15,11 15,11 19,-4 29,-21 11,-4 48,-29 17,-7 6,33 41,-36 22,21 8,7 7,18 10,0 14,4 5,4 17,3 5,0 6,-18 -15,-18 -34,-18 -15,-11 -7,-14 -5,-14 -3,-29 -5,-40 -34,-18 -13,-18 -4,-14 -1,-7 -9,3 -18,-7 0,-14 8,-18 24,-4 6,-14 -1,-8 -9,-3 -15,-11 -13,-7 -22,-4 -49,-3 -26,-8 -17,-21 -27,-4 -15,-32 -3,-47 -17,-54 -12,-14 2,-11 10,-15 22,-25 12,-11 0,-36 -10,-7 0,-14 3,-15 -2,-14 -10,-79 5,0 -7,-15 -13,4 -17,-4 -20,-14 -32,-7 -61,-4 -15,11 -5,4 -12,-4 -14,-14 -33,-36 -33,-8 -1,-14 3,-22 10,-14 4,-14 -7,-8 -20,-3 -90,-25 -83,3 -13,-7 -14,-4 -45,-7 -9,-32 -131,-33 -149,-82 -214,-15 -7,0 -5,4 -10,-4 -5,-29 -88,-21 -26,-25 -52,-58 -108,-7 -8,-87 -130,-25 -27,-7 -17","pal":"633 2334,-4 -5,-36 -44,-75 -66,-18 -31,-47 -30,-22 -32,-43 -34,-14 -15,-25 -13,25 -38,7 -17,18 -47,14 12,54 32,33 34,3 17,-7 34,0 16,22 36,111 93,15 8,3 0,33 26,0 21,-18 21,-29 22;1709 3134,-79 19,-25 5,-22 0,-25 6,-7 26,0 30,-7 24,-33 17,-28 1,-62 -1,-18 5,-28 20,-15 5,-18 0,-14 -8,-25 -26,-62 -28,-28 -16,-18 -28,-15 -69,-7 -21,-4 -3,-14 -3,-4 -4,-3 -12,-4 -32,-3 -13,10 -4,8 -6,3 -11,-3 -13,-8 -12,-39 -30,-15 -15,0 -9,22 -49,11 -94,0 -56,-4 -31,18 -38,15 -34,-29 -14,-25 -8,-8 -14,-3 -3,11 -17,32 -5,18 0,7 2,7 5,18 15,8 5,14 -3,54 -21,68 -13,18 -10,8 -12,0 -39,-8 -7,-7 2,-3 5,-62 -12,-21 -6,-18 -14,-33 -30,-82 -51,-18 -19,0 -3,-18 -27,-4 -27,0 -29,-7 -32,-43 -64,-15 -34,11 -33,22 -14,25 -3,29 3,25 7,61 7,122 0,62 18,108 78,57 28,69 6,7 76,14 72,47 95,32 30,-21 54,0 7,11 12,-26 81,4 8,14 4,4 5,0 8,-7 19,0 13,-4 12,-11 22,0 47,4 17,18 12,-11 12,0 12,18 25,-7 5,0 7,14 6,0 9,-3 12,3 15,15 47,-15 0,0 7,4 3,11 5,-11 12,-4 19,4 18,4 12,-11 15,0 31,-4 8,0 9,7 0,0 -9,8 0,-8 17","lk":"1688 2516,-30 -13,-33 10,11 -54,-39 -18,2 -38,-45 -74,13 -19,-20 -38,0 -131,23 -21,-7 -54,29 -24,35 24,-40 38,27 0,0 20,44 0,0 -62,24 4,-5 38,43 75,-18 158,19 29,11 150,-44 0;1482 1953,66 0,-44 -37,44 -19,3 -19,-12 -19,10 -56,-37 -38,14 0,0 -18,-16 -19,16 -19,39 -7,-10 26,15 69,20 6,0 38,24 28,0 -54,44 42,5 21,-21 0,37 38,-11 37,-51 21,16 -21,-19 0,0 33,-66 -3,-66 -30;1724 3630,-53 -37,2 -37,43 -37,-4 -37,34 -27,32 27,23 111,-55 53,-22 -16"};
 const mapAR=k=>{const m=MAPS[k]||MAPS.world;return (m.b[2]-m.b[0])*m.k/(m.b[3]-m.b[1])};
 const toFrac=(k,ll)=>{const b=(MAPS[k]||MAPS.world).b;return [(ll[0]-b[0])/(b[2]-b[0]),(b[3]-ll[1])/(b[3]-b[1])]};
 const fromFrac=(k,f)=>{const b=(MAPS[k]||MAPS.world).b;return [b[0]+f[0]*(b[2]-b[0]),b[3]-f[1]*(b[3]-b[1])]};
 function km(a,b){if(!Array.isArray(a)||!Array.isArray(b))return NaN;const R=6371,r=Math.PI/180,dl=(b[1]-a[1])*r,dn=(b[0]-a[0])*r;const h=Math.sin(dl/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))}
 const fmtKm=d=>!isFinite(d)?'–':(d<10?Math.round(d*10)/10:Math.round(d)).toLocaleString('he-IL')+' ק״מ';
-const MAPIMG={};
+const MAPDATA={},MAPIMG={};
 function loadScript(u){return new Promise((r,j)=>{const e=document.createElement('script');e.src=u;e.onload=r;e.onerror=j;document.head.appendChild(e)})}
-function mapImg(k){if(MAPIMG[k])return MAPIMG[k];return MAPIMG[k]=(async()=>{const m=MAPS[k]||MAPS.world,b=m.b,W=m.W,Hh=Math.round(W/mapAR(k));
+function mapData(k){if(MAPDATA[k])return MAPDATA[k];return MAPDATA[k]=(async()=>{const b=(MAPS[k]||MAPS.world).b;
+  if(k==='israel'){const dec=str=>str?str.split(';').map(r=>{let x=0,y=0;return r.split(',').map(t=>{const [dx,dy]=t.split(' ');x+=+dx;y+=+dy;return [b[0]+x/1000,b[1]+y/1000]})}):[];return {nb:dec(ISR.nb),hl:dec(ISR.hl),pal:dec(ISR.pal),lk:dec(ISR.lk)}}
+  if(!window.topojson)await loadScript('https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js');
+  const w=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json')).json();const fc=topojson.feature(w,w.objects.countries);
+  const rings=[];fc.features.forEach(f=>{const g=f.geometry;if(!g)return;(g.type==='Polygon'?[g.coordinates]:g.coordinates).forEach(P=>P.forEach(r=>{let off=0,pl=r[0][0],mn=1e9,mx=-1e9;const u=r.map(([x,y])=>{if(x-pl>180)off-=360;else if(pl-x>180)off+=360;pl=x;const X=x+off;mn=Math.min(mn,X);mx=Math.max(mx,X);return [X,y]});rings.push(u);if(mx>180)rings.push(u.map(([x,y])=>[x-360,y]));if(mn<-180)rings.push(u.map(([x,y])=>[x+360,y]))}))});
+  return {land:rings}})().catch(e=>{delete MAPDATA[k];throw e})}
+// reg=[x0,y0,rw,rh] in map fractions; W=output width px; q=line scale
+function mapImg(k,reg,W){reg=reg||[0,0,1,1];const m=MAPS[k]||MAPS.world;W=W||m.W;const key=k+'|'+reg.join(',')+'|'+W;if(MAPIMG[key])return MAPIMG[key];
+  return MAPIMG[key]=mapData(k).then(D=>{const b=m.b,Hh=Math.round(W*reg[3]/(reg[2]*mapAR(k)));const q=W/(reg[2]*m.W)>=1?1.4:Math.max(1.4,W/1400);
   const cv=document.createElement('canvas');cv.width=W;cv.height=Hh;const c=cv.getContext('2d');c.lineJoin='round';
-  const X=x=>(x-b[0])/(b[2]-b[0])*W,Y=y=>(b[3]-y)/(b[3]-b[1])*Hh;
+  const X=x=>((x-b[0])/(b[2]-b[0])-reg[0])/reg[2]*W,Y=y=>((b[3]-y)/(b[3]-b[1])-reg[1])/reg[3]*Hh;
   const path=rings=>{c.beginPath();rings.forEach(r=>{r.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.closePath()})};
   c.fillStyle='#a9d6ee';c.fillRect(0,0,W,Hh);
-  if(k==='israel'){const dec=str=>str?str.split(';').map(r=>{let x=0,y=0;return r.split(',').map(t=>{const [dx,dy]=t.split(' ');x+=+dx;y+=+dy;return [b[0]+x/1000,b[1]+y/1000]})}):[];
-    path(dec(ISR.nb));c.fillStyle='#e6e1d3';c.fill('evenodd');c.strokeStyle='#b5aa8f';c.lineWidth=1.6;c.stroke();
-    path(dec(ISR.hl));c.fillStyle='#f7e7ad';c.fill('evenodd');c.strokeStyle='#8a7841';c.lineWidth=2.4;c.stroke();
-    path(dec(ISR.pal));c.setLineDash([6,6]);c.strokeStyle='rgba(138,120,65,.45)';c.lineWidth=1.4;c.stroke();c.setLineDash([]);
-    path(dec(ISR.lk));c.fillStyle='#a9d6ee';c.fill('evenodd');c.strokeStyle='#6fa8c4';c.lineWidth=1.4;c.stroke();}
-  else{if(!window.topojson)await loadScript('https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js');
-    const w=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json')).json();const fc=topojson.feature(w,w.objects.countries);
-    const rings=[];fc.features.forEach(f=>{const g=f.geometry;if(!g)return;(g.type==='Polygon'?[g.coordinates]:g.coordinates).forEach(P=>P.forEach(r=>{let off=0,pl=r[0][0],mn=1e9,mx=-1e9;const u=r.map(([x,y])=>{if(x-pl>180)off-=360;else if(pl-x>180)off+=360;pl=x;const X=x+off;mn=Math.min(mn,X);mx=Math.max(mx,X);return [X,y]});rings.push(u);if(mx>180)rings.push(u.map(([x,y])=>[x-360,y]));if(mn<-180)rings.push(u.map(([x,y])=>[x+360,y]))}))});
-    path(rings);c.fillStyle='#f4ecd0';c.fill('evenodd');c.strokeStyle='#c6b78f';c.lineWidth=1.1;c.stroke();}
-  return cv.toDataURL('image/png')})().catch(e=>{delete MAPIMG[k];throw e})}
-function mapHtml(k,cls,inner,act){return `<div class="mapbox m-${esc(k)} ${cls||''}" style="aspect-ratio:${mapAR(k).toFixed(4)}"${act?` data-act="${act}"`:''}><img class="mapimg" data-mapimg="${esc(k)}" alt="">${inner||''}</div>`}
-function pinAt(k,ll,html,cls){if(!Array.isArray(ll))return '';const f=toFrac(k,ll);return `<span class="mpin ${cls||''}" style="left:${(f[0]*100).toFixed(3)}%;top:${(f[1]*100).toFixed(3)}%">${html}</span>`}
-function fillMaps(){document.querySelectorAll('img[data-mapimg]:not([src])').forEach(im=>{if(im._l)return;im._l=1;mapImg(im.dataset.mapimg).then(u=>{im.src=u}).catch(()=>{im._l=0;const bx=im.parentNode;if(bx&&!bx.querySelector('.maperr'))bx.insertAdjacentHTML('beforeend','<div class="maperr">המפה לא נטענה – בדקו חיבור לאינטרנט</div>')})})}
+  if(k==='israel'){path(D.nb);c.fillStyle='#e6e1d3';c.fill('evenodd');c.strokeStyle='#b5aa8f';c.lineWidth=1.1*q;c.stroke();
+    path(D.hl);c.fillStyle='#f7e7ad';c.fill('evenodd');c.strokeStyle='#8a7841';c.lineWidth=1.7*q;c.stroke();
+    path(D.pal);c.setLineDash([4*q,4*q]);c.strokeStyle='rgba(138,120,65,.45)';c.lineWidth=1*q;c.stroke();c.setLineDash([]);
+    path(D.lk);c.fillStyle='#a9d6ee';c.fill('evenodd');c.strokeStyle='#6fa8c4';c.lineWidth=1*q;c.stroke()}
+  else{path(D.land);c.fillStyle='#f4ecd0';c.fill('evenodd');c.strokeStyle='#bfae82';c.lineWidth=.8*q;c.stroke()}
+  return cv.toDataURL('image/png')}).catch(e=>{delete MAPIMG[key];throw e})}
+// zoomable map viewer: key keeps zoom state across re-renders; tap = A[tap](frac)
+const MZ={};
+function mapHtml(k,cls,inner,tap,zkey){const z=zkey?`data-mz="${esc(zkey)}" data-tap="${esc(tap||'')}"`:'';
+  return `<div class="mapbox m-${esc(k)} ${cls||''} ${zkey?'mzv':''}" style="aspect-ratio:${mapAR(k).toFixed(4)}" ${z}><div class="mzi"><img class="mapimg" data-mapimg="${esc(k)}" alt="">${inner||''}</div>${zkey?'<button class="mzreset" data-act="mzReset" title="הקטנה חזרה">⤢</button>':''}</div>`}
+function pinAt(k,ll,html,cls,reg){if(!Array.isArray(ll))return '';let f=toFrac(k,ll);if(reg)f=[(f[0]-reg[0])/reg[2],(f[1]-reg[1])/reg[3]];return `<span class="mpin ${cls||''}" style="left:${(f[0]*100).toFixed(3)}%;top:${(f[1]*100).toFixed(3)}%">${html}</span>`}
+function fillMaps(){document.querySelectorAll('img[data-mapimg]:not([src])').forEach(im=>{if(im._l)return;im._l=1;const reg=im.dataset.reg?im.dataset.reg.split(',').map(Number):null;
+  mapImg(im.dataset.mapimg,reg,reg?1800:undefined).then(u=>{im.src=u}).catch(()=>{im._l=0;const bx=im.closest('.mapbox')||im.parentNode;if(bx&&!bx.querySelector('.maperr'))bx.insertAdjacentHTML('beforeend','<div class="maperr">המפה לא נטענה – בדקו חיבור לאינטרנט</div>')})});
+  document.querySelectorAll('.mzv:not([data-mzon])').forEach(initZoom)}
 new MutationObserver(fillMaps).observe(document.getElementById('app'),{childList:true,subtree:true});
-function mapFrac(el,e){const r=el.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]}
+function mzApply(v){const st=MZ[v.dataset.mz]||(MZ[v.dataset.mz]={s:1,tx:0,ty:0});const w=v.clientWidth,h=v.clientHeight;
+  st.s=Math.max(1,Math.min(st.max||10,st.s));st.tx=Math.min(0,Math.max(w-w*st.s,st.tx));st.ty=Math.min(0,Math.max(h-h*st.s,st.ty));
+  const i=v.querySelector('.mzi');i.style.transform=`translate(${st.tx}px,${st.ty}px) scale(${st.s})`;i.style.setProperty('--is',1/st.s);v.classList.toggle('zoomed',st.s>1.01)}
+function initZoom(v){v.setAttribute('data-mzon','1');const key=v.dataset.mz;const st=MZ[key]||(MZ[key]={s:1,tx:0,ty:0});mzApply(v);
+  const pts=new Map();let moved=0,pinch=null,start=null,last=null;
+  const zoomAt=(cx,cy,f)=>{const r=v.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;const ns=Math.max(1,Math.min(st.max||10,st.s*f));const k=ns/st.s;st.tx=x-(x-st.tx)*k;st.ty=y-(y-st.ty)*k;st.s=ns;mzApply(v)};
+  v.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.deltaMode?0.05:0.0018)))},{passive:false});
+  v.addEventListener('gesturestart',e=>e.preventDefault());
+  v.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;v.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size===1){moved=0;start=last=[e.clientX,e.clientY]}else if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};moved=99}});
+  v.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(pts.size>=2&&pinch){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];st.tx+=m[0]-pinch.m[0];st.ty+=m[1]-pinch.m[1];zoomAt(m[0],m[1],d/(pinch.d||d));pinch={d,m}}
+    else if(pts.size===1&&last){const dx=e.clientX-last[0],dy=e.clientY-last[1];last=[e.clientX,e.clientY];if(Math.hypot(e.clientX-start[0],e.clientY-start[1])>7)moved=Math.max(moved,1);if(moved){st.tx+=dx;st.ty+=dy;mzApply(v)}}});
+  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);if(pts.size<2)pinch=null;
+    if(pts.size===0){if(!moved&&e.type==='pointerup'&&v.dataset.tap&&A[v.dataset.tap]){const r=v.getBoundingClientRect();const fx=(e.clientX-r.left-st.tx)/(r.width*st.s),fy=(e.clientY-r.top-st.ty)/(r.height*st.s);
+      A[v.dataset.tap]([Math.max(0,Math.min(1,fx)),Math.max(0,Math.min(1,fy))],v)}last=null}else if(pts.size===1){last=[...pts.values()][0];start=last;moved=Math.max(moved,1)}};
+  v.addEventListener('pointerup',up);v.addEventListener('pointercancel',up)}
+// region that just contains all points (fractions), padded, aspect-clamped
+function fitRegion(k,fr){const AR=mapAR(k);let x0=Math.min(...fr.map(f=>f[0])),x1=Math.max(...fr.map(f=>f[0])),y0=Math.min(...fr.map(f=>f[1])),y1=Math.max(...fr.map(f=>f[1]));
+  const minW=k==='israel'?.3:.045;let w=Math.max(x1-x0,minW/1.6),h=Math.max(y1-y0,minW*AR/1.6/AR);
+  w*=1.3;h*=1.3;w+=.02;h+=.02*AR/(AR||1);let cx=(x0+x1)/2,cy=(y0+y1)/2;
+  let asp=w*AR/h;if(asp<.75)w=.75*h/AR;if(asp>2.1)h=w*AR/2.1;w=Math.min(1,w);h=Math.min(1,h);
+  x0=Math.max(0,Math.min(1-w,cx-w/2));y0=Math.max(0,Math.min(1-h,cy-h/2));return [x0,y0,w,h].map(v=>+v.toFixed(5))}
 
 /* ============ suspense music (generated) ============ */
 const MUS={on:false,t:null,next:0,step:0,g:null,end:0,noise:null};
@@ -271,10 +302,16 @@ function slideEditor(s){
     case 'title':h+=`<textarea class="bodyin" data-in="body" placeholder="כותרת משנה (רשות) – למשל: 5 שאלות על שירים מהאייטיז" style="min-height:70px">${esc(s.body)}</textarea><p class="hint">שקופית כותרת – מוצגת בגדול על המסך כדי לפתוח נושא או סבב חדש. בטלפונים תופיע הכותרת.</p>`;break;
     case 'song':h+=songEd(s)+accList(s);break;
     case 'map':h+=`<div class="srcsw">${Object.entries(MAPS).map(([k,m])=>`<button class="btn ${s.map===k?'primary':'light'}" data-act="mapSel" data-arg="${k}">${k==='world'?'🌍':'🇮🇱'} ${m.name}</button>`).join('')}</div>
-      ${mapHtml(s.map,'emap',pinAt(s.map,s.pt,'📍','cor'),'mapSet')}
+      ${mapHtml(s.map,'emap',pinAt(s.map,s.pt,'📍','cor'),'mapSet','ed'+s.id+s.map)}<p class="hint">🔍 הגדלה: גלגלת העכבר מעל המפה (או שתי אצבעות). גרירה מזיזה את המפה.</p>
       <p class="hint">${s.pt?`הנקודה הנכונה נעוצה (${s.pt[1].toFixed(3)}, ${s.pt[0].toFixed(3)}). לחיצה במקום אחר מזיזה אותה.`:'<b>לחצו על המפה כדי לנעוץ את הנקודה הנכונה.</b>'} ניקוד מלא עד ${esc(s.full)} ק״מ, יורד בהדרגה, ואפס מעל ${esc(s.zero)} ק״מ (הגדרות בצד).</p>`;break;
     case 'slide':h+=`<textarea class="bodyin" data-in="body" placeholder="טקסט השקופית (רשות)">${esc(s.body)}</textarea><p class="hint">שקופית מידע – מוצגת על המסך, בלי תשובות.</p>`;break;
   }
+  if(!isInfo(s)){const has=(s.expl||'').trim()||safeImg(s.explImg),open=explOpen===s.id;
+    h+=`<div class="explbox ${open?'open':''}"><button class="btn ${has?'primary':'light'}" data-act="explToggle">✏️ ערוך תשובה${has&&!open?' ✓':''}</button>`;
+    if(open){const ei=safeImg(s.explImg);h+=`<p class="hint">יוצג על המסך הראשי כשנחשפת התשובה.</p>
+      <textarea class="bodyin" data-in="expl" placeholder="טקסט משנה לתשובה – הסבר, עובדה מעניינת…">${esc(s.expl||'')}</textarea>
+      <label class="imgbox small">${ei?`<img src="${esc(ei)}" alt=""><button class="btn icon rm" data-act="rmExplImg">✕ הסרה</button>`:'🖼️ צירוף תמונה לתשובה'}<input type="file" accept="image/*" hidden data-ch="explImg"></label>`}
+    h+='</div>'}
   return h;
 }
 function propsEditor(s){
@@ -299,7 +336,7 @@ function settingsModal(q){const st=q.settings;return `<div class="modalbg" data-
   <p class="hint" style="text-align:right">הניקוד: תשובה נכונה מקבלת בין 50% ל-100% מהנקודות – ככל שעונים מהר יותר, מקבלים יותר.</p>
   <button class="btn primary w100" data-act="closeSettings">סגירה</button></div></div>`}
 A.mapSel=k=>{const s=cs();if(!MAPS[k]||s.map===k)return;s.map=k;s.pt=null;s.full=MAPS[k].full;s.zero=MAPS[k].zero;persist();renderEditor()};
-A.mapSet=(a,el,e)=>{const s=cs();s.pt=fromFrac(s.map,mapFrac(el,e)).map(v=>Math.round(v*10000)/10000);persist();renderEditor()};
+A.mapSet=f=>{const s=cs();s.pt=fromFrac(s.map,f).map(v=>Math.round(v*10000)/10000);persist();renderEditor()};
 A.backHome=()=>{saveQuizzes();view='home';render()};
 A.hostCur=()=>{saveQuizzes();startHost(curIdx)};
 A.sel=i=>{sel=+i;addOpen=false;renderEditor()};
@@ -322,6 +359,12 @@ A.delAcc=i=>{cs().accepted.splice(+i,1);persist();renderEditor()};
 A.addItem=()=>{cs().items.push('');persist();renderEditor()};
 A.delItem=i=>{cs().items.splice(+i,1);persist();renderEditor()};
 A.setTF=v=>{cs().correct=v==='1';persist();renderEditor()};
+A.mzReset=(a,el)=>{const v=el.closest('.mzv');if(!v)return;MZ[v.dataset.mz]={s:1,tx:0,ty:0};mzApply(v)};
+let explOpen=null;
+A.explToggle=()=>{const s=cs();explOpen=explOpen===s.id?null:s.id;renderEditor()};
+A.rmExplImg=(a,el,e)=>{e.stopPropagation();e.preventDefault();cs().explImg='';persist();renderEditor()};
+I.expl=el=>{cs().expl=el.value;persist()};
+C.explImg=el=>{const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1000/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cs().explImg=c.toDataURL('image/jpeg',.82);if(saveQuizzes())renderEditor()};im.onerror=()=>toast('לא הצלחתי לקרוא את התמונה');im.src=fr.result};fr.readAsDataURL(f)};
 A.rmImg=(a,el,e)=>{e.stopPropagation();cs().img='';persist();renderEditor()};
 C.img=el=>{const f=el.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const zm=cs().type==='zoom';const m=zm?2000:900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cs().img=c.toDataURL('image/jpeg',zm?.85:.82);if(zm){const s=cs();s.iw=c.width;s.ih=c.height;const w=.2,h=Math.min(.9,.2*c.width/c.height);s.crop={x:.4,y:Math.max(0,.5-h/2),w,h}}if(saveQuizzes())renderEditor()};im.onerror=()=>toast('לא הצלחתי לקרוא את התמונה');im.src=fr.result};fr.readAsDataURL(f)};
 C.type=el=>{const q=cq();q.slides[sel]=convertSlide(cs(),el.value);persist();renderEditor()};
@@ -577,7 +620,7 @@ function hostQ(s,rev){
   if(!rev){
     const rem=Math.max(0,Math.ceil(s.time-(performance.now()-H.qStart)/1000));
     mid=`<div class="hmid"><div class="timer ${rem<=5?'low':''}" id="timer">${rem}</div><div class="qimg">${s.type==='song'?`<div class="songplay"><div class="eq"><i></i><i></i><i></i><i></i><i></i></div><button class="btn light" data-act="replaySong">🔁 השמעה שוב</button></div>`:s.type==='zoom'?cropHtml(s,'hcrop'):s.type==='map'?mapHtml(s.map,'hmap'):img?`<img src="${esc(img)}" alt="">`:''}</div><div class="acount"><b id="acount">${n}</b>תשובות</div></div>`;
-  } else mid=`<div style="height:18px"></div>`;
+  } else{const ei=safeImg(s.explImg),et=(s.expl||'').trim();mid=(ei||et)?`<div class="expl">${ei?`<img src="${esc(ei)}" alt="">`:''}${et?`<div class="expltxt">💡 ${esc(et)}</div>`:''}</div>`:`<div style="height:18px"></div>`}
   const texts=s.type==='tf'?['נכון','לא נכון']:(s.answers||[]).length?H.disp.map(k=>s.answers[k].t):[];
   const correctDisp=k=>s.type==='tf'?((k===0)===!!s.correct):(s.type==='quiz'&&s.answers[H.disp[k]].c);
   const colorOf=k=>s.type==='tf'?(k===0?1:0):k;
@@ -609,8 +652,10 @@ function hostQ(s,rev){
   if(s.type==='map'){
     if(!rev)bottom=`<div class="bigmsg">📍 נעצו את המקום במפה בטלפון</div>`;
     else{const rows=players().filter(p=>H.answers[p.pid]).map(p=>({p,d:km(s.pt,H.answers[p.pid].v)})).filter(x=>isFinite(x.d)).sort((a,b)=>a.d-b.d);
-      const pins=rows.slice().reverse().map(x=>pinAt(s.map,H.answers[x.p.pid].v,avatarHtml(x.p.av,'xs'),'pl')).join('')+pinAt(s.map,s.pt,'📍','cor');
-      bottom=`<div class="zrev">${mapHtml(s.map,'rmap '+s.map,pins)}<div><div class="revnum"><div>${rows.length?'הכי קרובים':'אין תשובות'}</div></div><div class="mrank">${rows.slice(0,6).map((x,k)=>`<div>${k+1}. ${avatarHtml(x.p.av,'xs')} <b>${esc(x.p.name)}</b> <span>${fmtKm(x.d)}</span></div>`).join('')}</div></div></div>`}
+      const reg=fitRegion(s.map,[s.pt,...rows.map(x=>H.answers[x.p.pid].v)].map(ll=>toFrac(s.map,ll)));
+      const pins=rows.slice().reverse().map(x=>pinAt(s.map,H.answers[x.p.pid].v,avatarHtml(x.p.av,'xs'),'pl',reg)).join('')+pinAt(s.map,s.pt,'📍','cor',reg);
+      const asp=reg[2]*mapAR(s.map)/reg[3];
+      bottom=`<div class="zrev"><div class="mapbox rview" style="aspect-ratio:${asp.toFixed(4)};width:min(60vw,calc(${(s.expl||'').trim()||safeImg(s.explImg)?38:56}vh * ${asp.toFixed(4)}))"><div class="mzi"><img class="mapimg" data-mapimg="${esc(s.map)}" data-reg="${reg.join(',')}" alt="">${pins}</div></div><div><div class="revnum"><div>${rows.length?'הכי קרובים':'אין תשובות'}</div></div><div class="mrank">${rows.slice(0,6).map((x,k)=>`<div>${k+1}. ${avatarHtml(x.p.av,'xs')} <b>${esc(x.p.name)}</b> <span>${fmtKm(x.d)}</span></div>`).join('')}</div></div></div>`}
   }
   if(s.type==='cloud'){
     if(!rev)bottom=`<div class="bigmsg">☁️ כתבו את התשובה בטלפון</div>`;
@@ -691,8 +736,8 @@ function playerQ(q){
     <div class="pm"><button class="btn light" data-act="pStep" data-arg="-1">−</button><button class="btn light" data-act="pStep" data-arg="1">+</button></div>
     <button class="btn warn big w100" data-act="pSlider" data-enter>שליחה</button></div>`;
   if(q.type==='zoom'&&safeImg(q.img))h+=`<img class="pcrop" src="${esc(q.img)}" alt="">`;
-  if(q.type==='map')h+=`<div class="pmapwrap" id="pmw" dir="ltr"><div class="mapbox pmap" id="pmb" style="aspect-ratio:${mapAR(q.map).toFixed(4)};width:${pmW(q.map,P.mz||1)}" data-act="pMapTap"><img class="mapimg" data-mapimg="${esc(q.map)}" alt="">${P.mpt?`<span class="mpin cor" id="ppin" style="left:${P.mpt[0]*100}%;top:${P.mpt[1]*100}%">📍</span>`:''}</div></div>
-    <div class="pm"><button class="btn light" data-act="pMapZ" data-arg="-1">−</button><span style="align-self:center">זום</span><button class="btn light" data-act="pMapZ" data-arg="1">+</button></div>
+  if(q.type==='map')h+=`<div class="pmapwrap">${mapHtml(q.map,'pmap',P.mpt?`<span class="mpin cor" id="ppin" style="left:${P.mpt[0]*100}%;top:${P.mpt[1]*100}%">📍</span>`:'','pMapTap','pl'+P.q.idx)}</div>
+    <p class="phint">🔍 הגדלה בשתי אצבעות (או בגלגלת) · גרירה להזזה · הקשה לנעיצה</p>
     <button class="btn warn big w100" id="pmapSend" data-act="pMapSend" ${P.mpt?'':'disabled'}>${P.mpt?'שליחה':'הקישו על המפה כדי לנעוץ'}</button>`;
   if(q.type==='song')h+=`<div class="psong">🎵 הקשיבו לשיר במסך הראשי…</div>`;
   if(q.type==='type'||q.type==='cloud'||q.type==='zoom'||q.type==='song')h+=`<div class="center" style="justify-content:flex-start"><input class="pinput" id="txtIn" maxlength="30" placeholder="${q.type==='cloud'?'מילה או ביטוי קצר':'הקלידו כאן את התשובה'}" autocomplete="off"><button class="btn warn big w100" data-act="pText" data-enter>שליחה</button></div>`;
@@ -714,10 +759,7 @@ A.pMulti=()=>{if(P.picks.length)pSend(P.picks.slice())};
 I.pSlide=el=>{P.sval=+el.value;document.getElementById('sval').textContent=P.sval};
 A.pStep=d=>{const q=P.q;P.sval=Math.max(q.min,Math.min(q.max,Math.round((P.sval+(+d)*q.step)*1e6)/1e6));render()};
 A.pSlider=()=>pSend(P.sval);
-const pmW=(k,z)=>`calc(${z} * min(100%, ${(mapAR(k)*52).toFixed(2)}vh))`;
-A.pMapTap=(a,el,e)=>{P.mpt=mapFrac(el,e);let pin=document.getElementById('ppin');if(!pin){el.insertAdjacentHTML('beforeend','<span class="mpin cor" id="ppin">📍</span>');pin=document.getElementById('ppin')}pin.style.left=P.mpt[0]*100+'%';pin.style.top=P.mpt[1]*100+'%';const b=document.getElementById('pmapSend');if(b){b.disabled=false;b.textContent='שליחה'}};
-A.pMapZ=d=>{const w=document.getElementById('pmw'),b=document.getElementById('pmb');if(!w||!b)return;const cx=(w.scrollLeft+w.clientWidth/2)/w.scrollWidth,cy=(w.scrollTop+w.clientHeight/2)/w.scrollHeight;
-  P.mz=Math.max(1,Math.min(8,(P.mz||1)*(+d>0?2:.5)));b.style.width=pmW(P.q.map,P.mz);requestAnimationFrame(()=>{w.scrollLeft=cx*w.scrollWidth-w.clientWidth/2;w.scrollTop=cy*w.scrollHeight-w.clientHeight/2})};
+A.pMapTap=(f,v)=>{P.mpt=f;const box=v.querySelector('.mzi');let pin=document.getElementById('ppin');if(!pin){box.insertAdjacentHTML('beforeend','<span class="mpin cor" id="ppin">📍</span>');pin=document.getElementById('ppin')}pin.style.left=f[0]*100+'%';pin.style.top=f[1]*100+'%';const b=document.getElementById('pmapSend');if(b){b.disabled=false;b.textContent='שליחה'}};
 A.pMapSend=()=>{if(!P.mpt||!P.q)return;pSend(fromFrac(P.q.map,P.mpt).map(v=>Math.round(v*10000)/10000))};
 A.pText=()=>{const v=(document.getElementById('txtIn').value||'').trim();if(!v){toast('כתבו תשובה');return}pSend(v.slice(0,30))};
 A.pMove=a=>{const [j,d]=a.split(':').map(Number);const k=j+d;if(k<0||k>=P.order.length)return;[P.order[j],P.order[k]]=[P.order[k],P.order[j]];render()};
@@ -748,7 +790,7 @@ function pOnMsg(d){
     case 'q':P.q=d;P.qAt=Date.now();P.picks=[];
       if(d.type==='slider'){const st=d.step||1;P.sval=Math.round(((d.min+d.max)/2-d.min)/st)*st+d.min;P.sval=Math.round(P.sval*1e6)/1e6}
       if(d.type==='puzzle')P.order=(d.items||[]).slice();
-      if(d.type==='map'){P.mpt=null;P.mz=1}
+      if(d.type==='map'){P.mpt=null}
       P.phase='q';if(navigator.vibrate)navigator.vibrate(20);break;
     case 'got':P.phase='got';break;
     case 'res':P.res=d;P.score=d.score|0;P.phase='res';if(navigator.vibrate)navigator.vibrate(d.ok?[40,40,40]:120);break;

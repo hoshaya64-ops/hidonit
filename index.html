@@ -166,8 +166,21 @@ button,input,select,textarea{font:inherit}
 .mapbox.hmap.m-world{width:min(62vw,900px)}.mapbox.hmap.m-israel{height:min(46vh,420px);width:auto}
 .mapbox.rmap.m-world{width:min(58vw,880px)}.mapbox.rmap.m-israel{height:min(60vh,560px);width:auto}
 .mrank{display:flex;flex-direction:column;gap:8px;font-size:1.2rem}.mrank div{display:flex;align-items:center;gap:8px}.mrank span{opacity:.85}
-.pmapwrap{width:100%;max-height:52vh;overflow:auto;border-radius:12px;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
-.pmap{border-radius:0;box-shadow:none;max-width:none;margin:0 auto}
+.mapbox .mzi{position:absolute;inset:0;transform-origin:0 0;--is:1}
+.mzv{touch-action:none;cursor:crosshair}.mzv.zoomed{cursor:grab}
+.mpin{transform:translate(-50%,-50%) scale(var(--is,1))!important}
+.mpin.cor{transform:translate(-50%,-92%) scale(var(--is,1))!important;transform-origin:50% 92%}
+.mzreset{position:absolute;bottom:8px;left:8px;z-index:5;width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.9);color:#2a1a5e;font-size:1.1rem;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer;display:none}
+.mzv.zoomed .mzreset{display:block}
+.pmapwrap{display:flex;justify-content:center}
+.mapbox.pmap.m-world{width:100%}.mapbox.pmap.m-israel{height:52vh;width:auto;max-width:100%}
+.phint{text-align:center;font-size:.8rem;opacity:.7;margin:6px 0}
+.rview{width:auto}
+.explbox{margin-top:14px;padding-top:12px;border-top:1px dashed #d9d2f2}.explbox.open{background:#faf8ff;border:1px solid #e4ddfa;border-radius:12px;padding:12px}
+.imgbox.small{min-height:90px}.imgbox.small img{max-height:160px}
+.expl{display:flex;align-items:center;justify-content:center;gap:18px;margin:8px auto 4px;max-width:1100px;background:rgba(255,255,255,.12);border-radius:16px;padding:10px 16px}
+.expl img{max-height:17vh;max-width:40vw;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.expltxt{font-size:1.25rem;line-height:1.5;color:#fff;white-space:pre-line}
 .revaudio{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:50;width:min(480px,80vw);border-radius:30px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 .cloud{display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:center;align-items:center;max-width:1100px;margin:20px auto;padding:20px}
 .cloud span{font-weight:900;line-height:1.1}
@@ -269,6 +282,6 @@ button,input,select,textarea{font:inherit}
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
